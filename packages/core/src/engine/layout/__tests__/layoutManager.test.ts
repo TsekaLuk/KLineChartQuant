@@ -22,11 +22,11 @@ let definitions: DefinitionRegistry
 /** 每个用例使用独立数据库与注册表，避免归档与定义相互污染。 */
 beforeEach(async () => {
   definitions = createTestDefinitions()
-  await new Promise<void>((resolve, reject) => {
-    const request = indexedDB.deleteDatabase('@363045841yyt/klinechart-layouts')
+  await Promise.all([layoutDatabase.name, '@363045841yyt/klinechart-layouts'].map((name) => new Promise<void>((resolve, reject) => {
+    const request = indexedDB.deleteDatabase(name)
     request.onsuccess = () => resolve()
     request.onerror = () => reject(request.error)
-  })
+  })))
 })
 
 afterEach(() => vi.useRealTimers())
@@ -54,6 +54,40 @@ function createRawLayoutStorage() {
     codec: { decode: (value) => value ?? null, encode: (value) => value },
   })
 }
+
+it('opens the saved v3 layout without upgrading the rollback database', async () => {
+  const source = createManager()
+  const legacy = createIndexedDbDocumentStore({
+    database: { ...layoutDatabase, name: '@363045841yyt/klinechart-layouts', steps: [
+      { version: 1, execute: (database) => { database.createObjectStore('layouts') } },
+    ] },
+    storeName: 'layouts',
+    key: 'documents-v3',
+    codec: { decode: (value) => value ?? null, encode: (value) => value },
+  })
+  const active = {
+    ...source.kernel.createLayout(),
+    version: 3,
+    name: 'Existing workspace',
+    id: 'saved',
+    settings: { theme: 'dark' },
+  }
+  await legacy.write({
+    activeId: 'saved',
+    autoSave: false,
+    documents: { default: { ...active, id: 'default' }, saved: active },
+  })
+  await legacy.dispose()
+  try {
+    await source.manager.initialize()
+    expect(source.manager.activeLayoutId.peek()).toBe('saved')
+    expect(source.manager.layoutAutoSave.peek()).toBe(false)
+    expect(source.manager.exportLayout().settings?.theme).toBe('dark')
+  } finally {
+    await source.manager.dispose()
+    source.kernel.dispose()
+  }
+})
 
 it('独立标签归档并发自动保存，重新挂载恢复各自指标、参数、窗格与活动布局', async () => {
   registerEmptyPlot(definitions, 'tab-layout-indicator')

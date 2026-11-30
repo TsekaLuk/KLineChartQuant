@@ -16,7 +16,7 @@ import { createApp, defineComponent, h } from 'vue'
 
 /** 只接受能打开本窗口的父页面通过专属通道发来的草稿，不通过全局 message 广播。 */
 function connect(event: MessageEvent<DetachedEditorConnection>): void {
-  if (event.source !== window.opener || event.origin !== window.location.origin) return
+  if (event.source !== window.opener || event.origin !== window.origin) return
   if (event.data?.channel !== SCRIPT_EDITOR_WINDOW_CHANNEL || !event.ports[0]) return
   window.removeEventListener('message', connect)
   const port = event.ports[0]
@@ -80,4 +80,4 @@ function connect(event: MessageEvent<DetachedEditorConnection>): void {
 }
 
 window.addEventListener('message', connect)
-window.opener?.postMessage({ channel: SCRIPT_EDITOR_WINDOW_CHANNEL }, window.location.origin)
+window.opener?.postMessage({ channel: SCRIPT_EDITOR_WINDOW_CHANNEL }, window.origin)

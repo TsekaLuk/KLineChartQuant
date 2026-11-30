@@ -15,6 +15,8 @@ import type { DataSourceRegistration } from '../sourceRegistry.js'
 
 /** 装配 HTTP 数据源所需的宿主能力；六个内置源共用同一份形状。 */
 export interface HttpSourceOptions {
+  /** 宿主部署指定的默认连接，清除用户覆盖后使用。 */
+  readonly defaultBaseUrl?: string
   /** 宿主 fetch，不允许回退到全局。 */
   readonly fetchImpl: typeof fetch
   /** 宿主事件流，K 线 SSE 与实时成交共用。 */
@@ -38,14 +40,15 @@ export function createHttpSource(
   registry: MarketDataProviderRegistry,
   options: HttpSourceOptions,
 ): MarketDataProvider {
-  const baseUrl = () => registry.getConfig(source.id).baseUrl ?? source.defaultBaseUrl ?? ''
+  const defaultBaseUrl = options.defaultBaseUrl ?? source.defaultBaseUrl
+  const baseUrl = () => registry.getConfig(source.id).baseUrl ?? defaultBaseUrl ?? ''
   const transport = createHttpMarketDataTransport({
     baseUrl,
     fetchImpl: options.fetchImpl,
     sourceLabel: source.id,
   })
   const provider = createMarketDataProvider({
-    source: { ...source },
+    source: { ...source, defaultBaseUrl },
     transport,
     ...(options.resolveVolumeUnit ? { resolveVolumeUnit: options.resolveVolumeUnit } : {}),
     ...(options.trades

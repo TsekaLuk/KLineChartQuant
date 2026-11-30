@@ -7,7 +7,11 @@
       @controller-ready="emit('controller-ready', $event)"
       @theme-change="onThemeChange"
       @error="emit('error', $event)"
-    />
+    >
+      <template v-if="$slots['toolbar-start']" #toolbar-start><slot name="toolbar-start" /></template>
+      <template v-if="$slots['source-management']" #source-management><slot name="source-management" /></template>
+      <template v-if="$slots['chart-overlay']" #chart-overlay><slot name="chart-overlay" /></template>
+    </WorkbenchContent>
   </div>
 </template>
 

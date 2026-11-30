@@ -24,7 +24,11 @@
         :scripts-enabled="scripts"
         @controller-ready="onControllerReady"
         @theme-change="emit('theme-change', $event)"
-      />
+      >
+        <template v-if="$slots['toolbar-start']" #toolbar-start><slot name="toolbar-start" /></template>
+        <template v-if="$slots['source-management']" #source-management><slot name="source-management" /></template>
+      </KlineChart>
+      <slot name="chart-overlay" />
     </template>
 
     <template v-if="agent" #panel-agent="{ side, close }">

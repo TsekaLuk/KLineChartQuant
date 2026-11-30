@@ -1,10 +1,12 @@
 // Provider 管理 API：文档迁移、快照投影、命令行为、目录读取与错误语义。
 import { describe, expect, it, vi } from 'vitest'
 import {
+  AgentSettingsStore,
   createEmptyAgentSettingsDocument,
   parseAgentSettingsDocument,
   projectProviderSettings,
 } from '../host/impl/agent-settings.js'
+import { withManagedProvider } from '../host/impl/managed-provider.js'
 import { createHostClient, providerSettingsDocument } from '../testing/host-client.js'
 
 const baseUrl = 'https://provider.example.test/v1'
@@ -132,6 +134,40 @@ describe('Agent settings document', () => {
 })
 
 describe('ProviderAdmin commands', () => {
+  it('protects the host profile and persists only user-owned profiles', async () => {
+    const write = vi.fn(async (_document: unknown) => {})
+    const settings = withManagedProvider(new AgentSettingsStore({ read: async () => null, write }), {
+      id: 'managed',
+      name: 'Hosted',
+      apiKey: 'session-marker',
+      connection: { baseUrl, protocol: 'openai-completions', headers: {} },
+      model: { id: 'auto', name: 'Hosted', maxOutputTokens: 8192, reasoningEfforts: [] },
+    })
+    expect(projectProviderSettings(await settings.read())).toMatchObject({ modelId: 'auto' })
+    await expect(settings.update((draft) => {
+      draft.profiles[0]!.apiKey = 'changed'
+    })).rejects.toMatchObject({ code: 'INVALID_PAYLOAD' })
+    expect(write).not.toHaveBeenCalled()
+    await settings.update((draft) => {
+      draft.profiles[0]!.active = false
+      draft.profiles.push({
+        id: 'user',
+        name: 'User',
+        active: true,
+        apiKey: '',
+        connectionRevision: 0,
+        models: [],
+      })
+    })
+    expect((await settings.read()).profiles).toMatchObject([
+      { id: 'managed', active: false, readOnly: true },
+      { id: 'user', active: true },
+    ])
+    expect(write).toHaveBeenCalledWith(expect.objectContaining({
+      profiles: [expect.objectContaining({ id: 'user' })],
+    }))
+  })
+
   it('writes a versioned snapshot and bumps the document revision once', async () => {
     const pair = await createHostClient()
     const empty = await pair.client.snapshot()

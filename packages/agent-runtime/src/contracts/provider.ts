@@ -33,6 +33,8 @@ export interface ProviderProfileView {
   id: string
   name: string
   active: boolean
+  /** 宿主固定的配置可选中，但不能编辑或删除。 */
+  readOnly?: true
 }
 
 /** 已保存的连接设置；不含凭据。 */

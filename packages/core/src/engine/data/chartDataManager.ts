@@ -558,9 +558,16 @@ export class ChartDataManager {
     }
     if (!isTimeSharePeriod(spec.period)) {
       const selection = this.barsSelectionForSpec(spec)
+      const { plotWidth, kWidth, kGap } = this.deps.viewport.readonly.viewportState.peek()
+      // 新图表至少覆盖可见窗口与一屏左侧缓冲，单次请求仍由连接器上限约束。
+      const visibleBars = Math.ceil(plotWidth / Math.max(1, kWidth + kGap))
+      const initialBars = Math.max(
+        DEFAULT_BAR_PAGE_LIMIT,
+        Math.min(DEFAULT_BAR_PAGE_LIMIT * 4, visibleBars * 2),
+      )
       const bars = this.deps.data.bars(this.normalizeSpec(spec), {
         aggregation: ORIGINAL_BAR_AGGREGATION,
-        initialBars: DEFAULT_BAR_PAGE_LIMIT,
+        initialBars,
         deferLive: true,
       })
       return { spec, selection, bars }

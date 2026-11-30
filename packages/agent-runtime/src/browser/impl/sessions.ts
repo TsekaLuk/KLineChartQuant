@@ -6,9 +6,11 @@
  */
 
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
+import { JsonlStorage } from '@earendil-works/pi-durable/storage/jsonl'
 import { IndexedDbStorage } from '@earendil-works/pi-durable/storage/indexeddb'
 import type { AgentRuntimeSessions } from '../../host/types.js'
 import { openDurableExecution } from '../../sessions/durable-execution.js'
+import { IndexedDbFileSystem } from '../../sessions/indexeddb-filesystem.js'
 import { AgentSessionService } from '../../sessions/session-service.js'
 
 /** 已发布的会话数据保存在该库中；新版本通过回填会话文档继续使用同一数据库。 */
@@ -17,6 +19,7 @@ const BROWSER_SESSION_DATABASE = 'kq-agent-durable-v2'
 /** 浏览器会话存储的创建选项。 */
 export interface BrowserRuntimeSessionOptions {
   databaseName?: string
+  legacyDatabaseName?: string
 }
 
 /**
@@ -28,7 +31,22 @@ export async function createBrowserRuntimeSessions(
   options: BrowserRuntimeSessionOptions = {},
 ): Promise<AgentRuntimeSessions> {
   const name = options.databaseName ?? BROWSER_SESSION_DATABASE
-  const storage = await IndexedDbStorage.open(name)
+  const legacy = options.legacyDatabaseName
+    ? await IndexedDbFileSystem.openLegacyCopy(options.legacyDatabaseName, name + '-jsonl')
+    : null
+  const storage = legacy
+    ? await JsonlStorage.open('/sessions', legacy, BACKGROUND_CONTEXT).catch(async (error) => {
+        await legacy.cleanup()
+        throw error
+      })
+    : await IndexedDbStorage.open(name)
+  const closeStorage = async () => {
+    try {
+      await storage.close(BACKGROUND_CONTEXT)
+    } finally {
+      await legacy?.cleanup()
+    }
+  }
   try {
     const execution = await openDurableExecution(storage)
     const session = execution.harness
@@ -41,12 +59,12 @@ export async function createBrowserRuntimeSessions(
         try {
           await session.close(BACKGROUND_CONTEXT)
         } finally {
-          await storage.close(BACKGROUND_CONTEXT)
+          await closeStorage()
         }
       },
     }
   } catch (error) {
-    await storage.close(BACKGROUND_CONTEXT)
+    await closeStorage()
     throw error
   }
 }

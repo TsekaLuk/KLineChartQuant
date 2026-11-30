@@ -88,7 +88,7 @@
             </p>
           </aside>
 
-          <div class="provider__detail">
+          <div class="provider__detail" v-if="!managedProfileSelected">
             <!-- 连接 -->
             <section class="card connection">
               <label class="field">
@@ -419,8 +419,11 @@
     { id: 'tools', label: text.value.tools },
     { id: 'interface', label: text.value.interface },
   ])
+  const managedProfileSelected = computed(() =>
+    props.providerSettings.snapshot?.profiles.some((profile) => profile.active && profile.readOnly),
+  )
   const persistedProfileIds = computed(
-    () => new Set(props.providerSettings.profiles.map((profile) => profile.id)),
+    () => new Set(props.providerSettings.profiles.filter((profile) => !profile.readOnly).map((profile) => profile.id)),
   )
   const visibleError = computed(() => props.providerSettings.error)
   const profileNameDialogError = computed(

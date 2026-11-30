@@ -29,6 +29,7 @@ const legacyCodec: PersistenceCodec<unknown> = {
 }
 
 let client: ChartAgentClient | undefined
+let retainLegacySettings = false
 let createTransport: () => AgentHostTransport = connectSharedWorkerTransport
 
 /**
@@ -37,7 +38,11 @@ let createTransport: () => AgentHostTransport = connectSharedWorkerTransport
  * 桌面端的宿主在主进程，页面改用 preload 桥；浏览器与测试默认用 SharedWorker。
  * @param factory 传输工厂；`null` 恢复 SharedWorker 默认值
  */
-export function __setAgentTransportFactory(factory: (() => AgentHostTransport) | null): void {
+export function __setAgentTransportFactory(
+  factory: (() => AgentHostTransport) | null,
+  options: { retainLegacySettings?: boolean } = {},
+): void {
+  retainLegacySettings = options.retainLegacySettings === true
   createTransport = factory ?? connectSharedWorkerTransport
 }
 
@@ -81,10 +86,10 @@ async function importLegacySettings(target: ChartAgentClient): Promise<void> {
   if (legacy === null) return
   try {
     await target.importLegacy(legacy)
-    persistence.clear()
+    if (!retainLegacySettings) persistence.clear()
   } catch (error) {
     if (error instanceof AgentRuntimeError && error.code === 'DUPLICATE_REQUEST') {
-      persistence.clear()
+      if (!retainLegacySettings) persistence.clear()
       return
     }
     console.error('[agent] Legacy settings migration failed.', error)

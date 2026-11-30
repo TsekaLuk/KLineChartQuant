@@ -482,3 +482,5 @@ export {
   resolveRightAxisDisplayFromType,
   resolveRightAxisTypeSetting,
 } from './axisSettings.js'
+
+export { readActiveLayoutSettings } from '../../engine/layout/impl/layoutManager.js'

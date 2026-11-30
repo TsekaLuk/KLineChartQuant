@@ -18,14 +18,14 @@ import {
  * @returns 页面侧传输端口。
  * @throws {AgentRuntimeError} 当前环境没有 SharedWorker 时。
  */
-export function connectSharedWorkerTransport(): AgentHostTransport {
+export function connectSharedWorkerTransport(workerOverride?: SharedWorker): AgentHostTransport {
   if (typeof SharedWorker === 'undefined')
     throw new AgentRuntimeError(
       'INTERNAL_ERROR',
       'The Agent requires SharedWorker support, which this browser does not provide.',
       { recommendedAction: 'Open the workbench in a browser that supports SharedWorker.' },
     )
-  const worker = new SharedWorker(new URL('../agent-host.worker.ts', import.meta.url), {
+  const worker = workerOverride ?? new SharedWorker(new URL('../agent-host.worker.ts', import.meta.url), {
     type: 'module',
     name: 'kq-agent-host',
   })

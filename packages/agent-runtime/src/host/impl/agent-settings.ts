@@ -371,6 +371,7 @@ export function projectProviderSnapshot(document: AgentSettingsDocument): Provid
       id: item.id,
       name: item.name,
       active: item.active,
+      ...(item.readOnly ? { readOnly: true } : {}),
     })),
     activeProfileId: profile?.id ?? null,
     connection:

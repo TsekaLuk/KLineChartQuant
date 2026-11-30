@@ -86,6 +86,16 @@ export function createMockViewport(options: MockViewportOptions = {}): MockViewp
       contentWidth: { peek: () => contentWidth },
       viewWidth: { peek: () => viewWidth },
       viewHeight: { peek: () => viewHeight },
+      viewportState: createSignal({
+        zoomLevel: 1,
+        plotWidth: viewWidth,
+        plotHeight: viewHeight,
+        dpr,
+        visibleFrom: visibleRange.start,
+        visibleTo: visibleRange.end,
+        kWidth: 6,
+        kGap: 3,
+      }),
       visibleRange: createSignal(visibleRange),
       rawVisibleRange: { peek: () => visibleRange },
       viewport: {

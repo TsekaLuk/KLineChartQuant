@@ -12,7 +12,9 @@ import {
   type LayoutSummary,
   type NamedLayoutDocument,
 } from '../types.js'
+import type { ChartSettings } from '../../../foundation/config/chartSettings.js'
 import { migrateLayoutDrawingLabels } from './migrateDrawingLabels.js'
+import { readMigratedLegacyArchive } from './migrateLegacyArchive.js'
 import { migrateLayoutPeriods } from './migratePeriods.js'
 import { layoutDatabase } from './layoutDatabase.js'
 
@@ -62,6 +64,29 @@ function requireName(name: string): string {
   return result
 }
 
+/** 打开当前文档的唯一保存端口；版本名与旧版回滚库隔离。 */
+function openArchive(storageId?: string): DocumentStore<LayoutArchive> {
+  return createIndexedDbDocumentStore({
+    database: layoutDatabase,
+    storeName: 'layouts',
+    key: storageId === undefined ? 'documents' : ['documents', storageId],
+    codec: { decode: decodeArchive, encode: (value) => value },
+  })
+}
+
+/** 账户页面只解析活动布局设置；访问受限时使用默认主题。 */
+export async function readActiveLayoutSettings(): Promise<Partial<ChartSettings> | undefined> {
+  const store = openArchive()
+  try {
+    const archive = (await store.read()) ?? decodeArchive(await readMigratedLegacyArchive())
+    return archive?.documents[archive.activeId]?.settings
+  } catch {
+    return undefined
+  } finally {
+    await store.dispose()
+  }
+}
+
 export class LayoutManager implements LayoutApi {
   private readonly archiveStore: DocumentStore<LayoutArchive>
   private archive: LayoutArchive = {
@@ -105,13 +130,7 @@ export class LayoutManager implements LayoutApi {
      */
     private readonly options: { restore?: boolean; storageId?: string } = {},
   ) {
-    this.archiveStore = createIndexedDbDocumentStore<LayoutArchive>({
-      database: layoutDatabase,
-      storeName: 'layouts',
-      // 每个工作区独立占用自己的归档键，避免跨工作区写入覆盖。
-      key: options.storageId === undefined ? 'documents' : ['documents', options.storageId],
-      codec: { decode: decodeArchive, encode: (value) => value },
-    })
+    this.archiveStore = openArchive(options.storageId)
     globalThis.addEventListener?.('pagehide', this.onPageHide)
   }
 
@@ -244,7 +263,11 @@ export class LayoutManager implements LayoutApi {
   /** 首次加载回归档；默认布局取图表首次使用或创建时的快照。 */
   private async load(): Promise<void> {
     if (this.loaded) return
-    const stored = await this.archiveStore.read()
+    let stored = await this.archiveStore.read()
+    if (!stored && this.options.storageId === undefined) {
+      const legacy = decodeArchive(await readMigratedLegacyArchive())
+      if (legacy) stored = await this.archiveStore.update((latest) => latest ?? legacy)
+    }
     if (stored) this.archive = stored
     const fallback = this.archive.documents[DEFAULT_LAYOUT_ID]
     if (!fallback) {

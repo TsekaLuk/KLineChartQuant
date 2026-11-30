@@ -10,10 +10,12 @@ import type {
   StoreDefinition,
 } from '@/foundation/persistence/migration/types.js'
 
+export const LEGACY_LAYOUT_DATABASE_NAME = '@363045841yyt/klinechart-layouts'
+
 const STORE: StoreDefinition = { name: 'layouts' }
 
 export const layoutDatabase: DatabaseDefinition = {
-  name: '@363045841yyt/klinechart-layouts',
+  name: LEGACY_LAYOUT_DATABASE_NAME + '-v5',
   stores: [STORE],
   steps: [{ version: 4, execute: (database) => ensureStore(database, STORE) }],
 }

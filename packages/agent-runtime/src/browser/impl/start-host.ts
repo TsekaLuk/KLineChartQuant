@@ -6,6 +6,7 @@
 
 import { AgentHost } from '../../host/impl/agent-host.js'
 import { AgentSettingsStore } from '../../host/impl/agent-settings.js'
+import { type ManagedProviderOptions, withManagedProvider } from '../../host/impl/managed-provider.js'
 import { startAgentHostInSharedWorker } from './host-worker.js'
 import { createIndexedDbSettingsStorage } from './indexeddb-settings-storage.js'
 import { createBrowserRuntimeSessions } from './sessions.js'
@@ -16,8 +17,12 @@ export interface BrowserAgentHostOptions {
   readonly settingsDatabaseName?: string
   /** 会话数据库名，测试可替换。 */
   readonly sessionDatabaseName?: string
+  /** 旧版会话归档仅作为导入源；新宿主写入隔离副本。 */
+  readonly legacySessionDatabaseName?: string
   /** 可替换的 fetch。 */
   readonly fetch?: typeof globalThis.fetch
+  /** 宿主固定的 Provider；配置不会出现在用户持久化文档中。 */
+  readonly managedProvider?: ManagedProviderOptions
 }
 
 /**
@@ -39,13 +44,11 @@ export function startBrowserAgentHost(options: BrowserAgentHostOptions = {}): Ag
   )
   const implementation = options.fetch ?? globalThis.fetch.bind(globalThis)
   return startAgentHostInSharedWorker({
-    settings,
-    createSessions: () =>
-      createBrowserRuntimeSessions(
-        options.sessionDatabaseName === undefined
-          ? {}
-          : { databaseName: options.sessionDatabaseName },
-      ),
+    settings: options.managedProvider ? withManagedProvider(settings, options.managedProvider) : settings,
+    createSessions: () => createBrowserRuntimeSessions({
+      databaseName: options.sessionDatabaseName,
+      legacyDatabaseName: options.legacySessionDatabaseName,
+    }),
     // 网络失败补上浏览器侧诊断；提示必须写进原始错误本身——Pi 只保留最深一层
     // cause 的 message，另包一层会被丢弃。中止信号原样抛出，不改变取消语义。
     fetch: async (input, init) => {

@@ -28,6 +28,8 @@ export interface AgentProviderProfile {
   name: string
   apiKey: string
   active: boolean
+  /** 宿主注入的保护配置，不写入用户存储。 */
+  readOnly?: true
   connectionRevision: number
   connection?: AgentProviderConnection
   models: AgentProviderModel[]

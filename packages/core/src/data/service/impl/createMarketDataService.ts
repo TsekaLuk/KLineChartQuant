@@ -71,6 +71,7 @@ interface BarsEntry {
   readonly buffer: KLineBuffer
   readonly controller: AbortController
   initialBars: number
+  initialWindow: Promise<void>
   instrument: SymbolSpec['instrument']
   ready: Promise<void>
   refs: number
@@ -475,6 +476,7 @@ export function createMarketDataService(options: MarketDataServiceOptions): Mark
       controller,
       instrument: spec.instrument,
       initialBars: opts.initialBars,
+      initialWindow: Promise.resolve(),
       ready: Promise.resolve(),
       refs: 0,
       liveRefs: 0,
@@ -506,6 +508,17 @@ export function createMarketDataService(options: MarketDataServiceOptions): Mark
       }
     })()
 
+    entry.initialWindow = entry.ready.then(() => {
+      const source = options.registry.get(entry.selection.source)?.source
+      const limit = Math.min(
+        source?.capabilities?.bars?.maxBarsPerRequest ?? Infinity,
+        entry.instrument.capabilities.bars?.maxBarsPerRequest ?? Infinity,
+      )
+      // 只有明确的单页限制导致缺口时才自动补页，短历史本身不表示需要向前请求。
+      if (entry.initialBars > limit && entry.buffer.getRawData().length >= limit) {
+        return coverInitialWindow(entry)
+      }
+    })
     return entry
   }
 
@@ -519,7 +532,7 @@ export function createMarketDataService(options: MarketDataServiceOptions): Mark
     entry.refs++
     if (opts.initialBars > entry.initialBars) {
       entry.initialBars = opts.initialBars
-      void coverInitialWindow(entry)
+      entry.initialWindow = coverInitialWindow(entry)
     }
     const { buffer } = entry
     const registry = options.registry
@@ -542,11 +555,11 @@ export function createMarketDataService(options: MarketDataServiceOptions): Mark
       if (released || live) return
       live = true
       entry.liveRefs++
-      void entry.ready.then(() => openStream(entry, selection.barAggregation))
+      void entry.initialWindow.then(() => openStream(entry, selection.barAggregation))
     }
     if (!opts.deferLive) startLive()
     return {
-      initialHistory: entry.ready,
+      initialHistory: entry.initialWindow,
       startLive,
       ensureCoverageFrom(fromTime) {
         if (Number.isNaN(fromTime)) throw new TypeError('Coverage needs a valid lower bound')

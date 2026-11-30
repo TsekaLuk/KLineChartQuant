@@ -64,6 +64,29 @@ describe('market data service', () => {
     series.dispose()
   })
 
+  it('fills the first viewport using the exclusive cursor after a source caps its page', async () => {
+    const { context, service } = startService()
+    const bars = [1, 2, 3, 4].map((timestamp) => ({ timestamp, open: 1, high: 1, low: 1, close: 1 }))
+    const fixture = createDataSourceFixture(bars)
+    const capability = fixture.source.capabilities.bars
+    if (!capability) throw new Error('fixture does not offer bars')
+    fixture.source.capabilities.bars = { ...capability, maxBarsPerRequest: 2 }
+    const fetch = fixture.source.bars.fetch
+    fixture.source.bars.fetch = (query) => fetch({ ...query, limit: Math.min(query.limit, 2) })
+    context.registerDataSource(fixture.source)
+    const instrument = await context.resolveInstrument('test', 'A')
+    const series = service.bars({ instrument, period: 'daily', adjust: 'none' }, {
+      aggregation: 'original', initialBars: 4, deferLive: true,
+    })
+    try {
+      await series.initialHistory
+      expect(series.getRawData()).toEqual(bars)
+      expect(fixture.requests).toHaveLength(2)
+    } finally {
+      series.dispose()
+    }
+  })
+
   it('does not refetch history when the deferred stream first opens', async () => {
     const { context, service } = startService()
     const bars = [1, 2].map((timestamp) => ({ timestamp, open: 1, high: 1, low: 1, close: 1 }))

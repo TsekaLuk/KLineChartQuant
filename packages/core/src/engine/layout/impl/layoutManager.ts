@@ -1,4 +1,6 @@
 // 布局管理领域入口：具名文档与自动保存偏好统一存为一份归档，列表按文档创建顺序稳定输出。
+
+import type { ChartSettings } from '../../../foundation/config/chartSettings.js'
 import {
   createIndexedDbDocumentStore,
   type DocumentStore,
@@ -12,11 +14,10 @@ import {
   type LayoutSummary,
   type NamedLayoutDocument,
 } from '../types.js'
-import type { ChartSettings } from '../../../foundation/config/chartSettings.js'
+import { layoutDatabase } from './layoutDatabase.js'
 import { migrateLayoutDrawingLabels } from './migrateDrawingLabels.js'
 import { readMigratedLegacyArchive } from './migrateLegacyArchive.js'
 import { migrateLayoutPeriods } from './migratePeriods.js'
-import { layoutDatabase } from './layoutDatabase.js'
 
 const DEFAULT_LAYOUT_ID = 'default'
 const DEFAULT_LAYOUT_NAME = '默认布局'
@@ -74,16 +75,24 @@ function openArchive(storageId?: string): DocumentStore<LayoutArchive> {
   })
 }
 
-/** 账户页面只解析活动布局设置；访问受限时使用默认主题。 */
+/** 账户页面只解析活动布局设置；优先读取多标签首屏默认槽位，兼容单标签与旧版归档。 */
 export async function readActiveLayoutSettings(): Promise<Partial<ChartSettings> | undefined> {
-  const store = openArchive()
+  for (const id of [DEFAULT_LAYOUT_ID, undefined] as const) {
+    const store = openArchive(id)
+    try {
+      const archive = await store.read()
+      if (archive) return archive.documents[archive.activeId]?.settings
+    } catch {
+      return undefined
+    } finally {
+      await store.dispose()
+    }
+  }
   try {
-    const archive = (await store.read()) ?? decodeArchive(await readMigratedLegacyArchive())
-    return archive?.documents[archive.activeId]?.settings
+    const legacy = decodeArchive(await readMigratedLegacyArchive())
+    return legacy?.documents[legacy.activeId]?.settings
   } catch {
     return undefined
-  } finally {
-    await store.dispose()
   }
 }
 
@@ -264,8 +273,20 @@ export class LayoutManager implements LayoutApi {
   private async load(): Promise<void> {
     if (this.loaded) return
     let stored = await this.archiveStore.read()
-    if (!stored && this.options.storageId === undefined) {
-      const legacy = decodeArchive(await readMigratedLegacyArchive())
+    if (
+      !stored &&
+      (this.options.storageId === undefined || this.options.storageId === DEFAULT_LAYOUT_ID)
+    ) {
+      let legacy: LayoutArchive | null = null
+      if (this.options.storageId === DEFAULT_LAYOUT_ID) {
+        const singleTabStore = openArchive()
+        try {
+          legacy = await singleTabStore.read()
+        } finally {
+          await singleTabStore.dispose()
+        }
+      }
+      legacy ??= decodeArchive(await readMigratedLegacyArchive())
       if (legacy) stored = await this.archiveStore.update((latest) => latest ?? legacy)
     }
     if (stored) this.archive = stored

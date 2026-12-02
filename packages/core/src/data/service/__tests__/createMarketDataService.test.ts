@@ -75,7 +75,7 @@ describe('market data service', () => {
     fixture.source.bars.fetch = (query) => fetch({ ...query, limit: Math.min(query.limit, 2) })
     context.registerDataSource(fixture.source)
     const instrument = await context.resolveInstrument('test', 'A')
-    const series = service.bars({ instrument, period: 'daily', adjust: 'none' }, {
+    const series = service.bars({ instrument, period: 'D', adjust: 'none' }, {
       aggregation: 'original', initialBars: 4, deferLive: true,
     })
     try {

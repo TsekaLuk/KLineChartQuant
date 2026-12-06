@@ -44,17 +44,16 @@ export function materializeDrawingAnchors(
       return appendFlatLineAnchors(points, createAnchorId)
     case 'rectangle':
       return appendRectangleAnchors(points, createAnchorId)
+    case 'long-position':
+    case 'short-position':
+      return appendRiskRewardAnchors(kind, points, createAnchorId)
     default:
       return [...anchors]
   }
 }
 
 /** 复制来源锚点的稳定时间，按给定价格构造点锚点。 */
-function pointAt(
-  source: PointDrawingAnchor,
-  id: string,
-  price: number,
-): PersistedDrawingAnchor {
+function pointAt(source: PointDrawingAnchor, id: string, price: number): PersistedDrawingAnchor {
   return { id, type: 'point', time: source.time, price }
 }
 
@@ -127,5 +126,30 @@ function appendRectangleAnchors(
     pointAt(right, createAnchorId(), top.price),
     pointAt(right, createAnchorId(), bottom.price),
     pointAt(left, createAnchorId(), bottom.price),
+  ]
+}
+
+/**
+ * 多空头寸（盈亏比测算）：首点决定入场价与起点时间，次点决定目标幅度与终点时间，
+ * 自动按 1:2 默认盈亏比派生止损锚点，物化为 [入场左, 止盈右, 止损右] 三手柄。
+ */
+function appendRiskRewardAnchors(
+  kind: 'long-position' | 'short-position',
+  anchors: ReadonlyArray<PointDrawingAnchor>,
+  createAnchorId: () => string,
+): PersistedDrawingAnchor[] {
+  const [first, second] = anchors
+  if (!first || !second) return [...anchors]
+  const entry = first.price
+  const rawSpan = Math.abs(second.price - entry)
+  const rewardSpan = rawSpan > 1e-9 ? rawSpan : Math.max(0.01, Math.abs(entry) * 0.06)
+  const riskSpan = rewardSpan / 2
+  const isLong = kind === 'long-position'
+  const targetPrice = isLong ? entry + rewardSpan : entry - rewardSpan
+  const stopPrice = isLong ? entry - riskSpan : entry + riskSpan
+  return [
+    pointAt(first, createAnchorId(), entry),
+    pointAt(second, createAnchorId(), targetPrice),
+    pointAt(second, createAnchorId(), stopPrice),
   ]
 }

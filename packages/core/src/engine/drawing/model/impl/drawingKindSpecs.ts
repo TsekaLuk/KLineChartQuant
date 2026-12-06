@@ -112,6 +112,20 @@ const DRAWING_KIND_SPECS: Readonly<Record<DrawingKind, DrawingKindSpec>> = {
     filled: true,
     agentExposed: true,
   },
+  'long-position': {
+    label: '多头头寸',
+    inputAnchors: 2,
+    persistedAnchors: 3,
+    filled: true,
+    agentExposed: true,
+  },
+  'short-position': {
+    label: '空头头寸',
+    inputAnchors: 2,
+    persistedAnchors: 3,
+    filled: true,
+    agentExposed: true,
+  },
 }
 
 /** 全部种类，顺序即声明顺序；Agent 枚举与通道集合都由它派生。 */

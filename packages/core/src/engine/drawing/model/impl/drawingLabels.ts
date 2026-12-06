@@ -22,6 +22,8 @@ const TARGETS = {
   'regression-channel': ['median', 'upper', 'lower', 'inside'],
   'flat-line': CHANNEL,
   'disjoint-channel': CHANNEL,
+  'long-position': [],
+  'short-position': [],
 } as const satisfies Record<DrawingKind, readonly DrawingLabelTarget[]>
 
 /** 设置页和就地编辑默认选中的目标；未声明的类型取目标表第一项。 */

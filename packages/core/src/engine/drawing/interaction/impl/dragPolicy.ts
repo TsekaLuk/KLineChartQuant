@@ -73,6 +73,16 @@ const anchorDragFollowers: Partial<Record<DrawingKind, AnchorDragFollowers>> = {
     { index: 3 - index, follow: FOLLOW_TIME_ONLY },
     { index: index ^ 1, follow: FOLLOW_PRICE_ONLY },
   ],
+
+  /** 多空头寸：0 入场左端自由移动；1（止盈）与 2（止损）共享右侧时间边界。 */
+  'long-position': (index) =>
+    index === 0
+      ? [{ index: 0 }]
+      : [{ index }, { index: index === 1 ? 2 : 1, follow: FOLLOW_TIME_ONLY }],
+  'short-position': (index) =>
+    index === 0
+      ? [{ index: 0 }]
+      : [{ index }, { index: index === 1 ? 2 : 1, follow: FOLLOW_TIME_ONLY }],
 }
 
 /**

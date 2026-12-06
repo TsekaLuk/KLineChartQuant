@@ -10,10 +10,12 @@ import horizontalLine from './horizontal-line.json'
 import horizontalRay from './horizontal-ray.json'
 import infoLine from './info-line.json'
 import label from './label.json'
+import longPosition from './long-position.json'
 import parallelChannel from './parallel-channel.json'
 import ray from './ray.json'
 import rectangle from './rectangle.json'
 import regressionChannel from './regression-channel.json'
+import shortPosition from './short-position.json'
 import trendLine from './trend-line.json'
 import verticalLine from './vertical-line.json'
 
@@ -66,4 +68,6 @@ export const drawingSettingsConfigs: Record<DrawingObject['kind'], DrawingSettin
   'regression-channel': parseDrawingSettingsConfig('regression-channel', regressionChannel),
   'flat-line': parseDrawingSettingsConfig('flat-line', flatLine),
   'disjoint-channel': parseDrawingSettingsConfig('disjoint-channel', disjointChannel),
+  'long-position': parseDrawingSettingsConfig('long-position', longPosition),
+  'short-position': parseDrawingSettingsConfig('short-position', shortPosition),
 }

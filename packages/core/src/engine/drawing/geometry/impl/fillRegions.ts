@@ -27,6 +27,16 @@ export function buildFillPolygon(
   kind: DrawingKind,
   anchorsOnScreen: ReadonlyArray<Point>,
 ): Point[] {
+  if (kind === 'long-position' || kind === 'short-position') {
+    const [entry, target, stop] = anchorsOnScreen
+    if (!entry || !target || !stop) return []
+    return [
+      { x: entry.x, y: target.y },
+      { x: target.x, y: target.y },
+      { x: target.x, y: stop.y },
+      { x: entry.x, y: stop.y },
+    ]
+  }
   const order = FILL_ANCHOR_ORDERS[kind]
   if (!order) return []
   const points: Point[] = []

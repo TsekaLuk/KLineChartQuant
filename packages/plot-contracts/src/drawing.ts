@@ -108,6 +108,8 @@ export type DrawingKind =
   | 'regression-channel'
   | 'flat-line'
   | 'disjoint-channel'
+  | 'long-position'
+  | 'short-position'
 export type DrawingLabel = { text: string; position: DrawingLabelPosition }
 export type DrawingLabelTarget =
   | 'line'

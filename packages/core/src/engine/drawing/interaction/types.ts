@@ -47,6 +47,10 @@ export const DrawingTool = {
   FlatLine: 'flat-line',
   /** 不相交通道。 */
   DisjointChannel: 'disjoint-channel',
+  /** 多头头寸（盈亏比测算）。 */
+  LongPosition: 'long-position',
+  /** 空头头寸（盈亏比测算）。 */
+  ShortPosition: 'short-position',
 } as const
 
 /** 所有支持的绘图工具 ID，由 DrawingTool 常量派生。 */

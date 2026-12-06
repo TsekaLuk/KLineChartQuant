@@ -46,6 +46,8 @@ describe('drawing kind specs', () => {
       'regression-channel',
       'flat-line',
       'disjoint-channel',
+      'long-position',
+      'short-position',
     ])
   })
 })

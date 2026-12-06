@@ -14,6 +14,7 @@ import { createFibRetracementDefinition } from './fibRetracement.js'
 import { createInfoLineDefinition } from './infoLine.js'
 import { createLabelDefinition } from './label.js'
 import { createRectangleDefinition } from './rectangle.js'
+import { createRiskRewardPositionDefinition } from './riskRewardPosition.js'
 import { createSingleAnchorLineDefinition } from './singleAnchorLine.js'
 import { createTwoPointLineDefinition } from './twoPointLine.js'
 
@@ -35,4 +36,6 @@ export function registerDefaultDrawingDefinitions(registry: DrawingDefinitionReg
   registry.register(createRegressionChannelDefinition())
   registry.register(createFlatLineDefinition())
   registry.register(createDisjointChannelDefinition())
+  registry.register(createRiskRewardPositionDefinition('long-position'))
+  registry.register(createRiskRewardPositionDefinition('short-position'))
 }

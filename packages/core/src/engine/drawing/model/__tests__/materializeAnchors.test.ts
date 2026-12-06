@@ -91,4 +91,30 @@ describe('materializeDrawingAnchors', () => {
     expect(getDrawingAnchorCount('rectangle')).toBe(4)
     expect(getDrawingAnchorCount('trend-line')).toBe(2)
   })
+
+  it('materializes long-position and short-position into entry, target, and stop anchors', () => {
+    const longAnchors = materializeDrawingAnchors(
+      'long-position',
+      [anchor('a', 1_000, 100), anchor('b', 2_000, 120)],
+      createIdFactory(),
+    )
+    expect(getDrawingAnchorCount('long-position')).toBe(3)
+    expect(longAnchors).toHaveLength(3)
+    expect(longAnchors[0]).toMatchObject({ time: 1_000, price: 100 })
+    expect(longAnchors[1]).toMatchObject({ time: 2_000, price: 120 })
+    expect(longAnchors[2]?.time).toBe(2_000)
+    expect(longAnchors[2]?.price).toBeLessThan(100)
+
+    const shortAnchors = materializeDrawingAnchors(
+      'short-position',
+      [anchor('a', 1_000, 100), anchor('b', 2_000, 80)],
+      createIdFactory(),
+    )
+    expect(getDrawingAnchorCount('short-position')).toBe(3)
+    expect(shortAnchors).toHaveLength(3)
+    expect(shortAnchors[0]).toMatchObject({ time: 1_000, price: 100 })
+    expect(shortAnchors[1]).toMatchObject({ time: 2_000, price: 80 })
+    expect(shortAnchors[2]?.time).toBe(2_000)
+    expect(shortAnchors[2]?.price).toBeGreaterThan(100)
+  })
 })

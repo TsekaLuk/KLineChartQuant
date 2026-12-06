@@ -298,6 +298,8 @@
   import IconTablerPointer from '~icons/tabler/pointer'
   import IconTablerShape from '~icons/tabler/shape'
   import IconTablerTrash from '~icons/tabler/trash'
+  import IconTablerTrendingDown from '~icons/tabler/trending-down'
+  import IconTablerTrendingUp from '~icons/tabler/trending-up'
   import IconTablerX from '~icons/tabler/x'
   import { RANGE_SELECT_UI_TOOL_ID } from './toolbarToolIds.js'
 
@@ -404,6 +406,23 @@
           id: DrawingTool.Arrow,
           title: drawingToolTitle(DrawingTool.Arrow),
           icon: IconTablerArrowUpRight,
+        },
+      ],
+    },
+    {
+      id: 'prediction',
+      title: '测算',
+      icon: IconTablerTrendingUp,
+      children: [
+        {
+          id: DrawingTool.LongPosition,
+          title: drawingToolTitle(DrawingTool.LongPosition),
+          icon: IconTablerTrendingUp,
+        },
+        {
+          id: DrawingTool.ShortPosition,
+          title: drawingToolTitle(DrawingTool.ShortPosition),
+          icon: IconTablerTrendingDown,
         },
       ],
     },

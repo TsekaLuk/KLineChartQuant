@@ -273,12 +273,12 @@
 
   .vp-bar-down {
     height: 100%;
-    background: color-mix(in srgb, var(--klc-color-candle-down, var(--klc-color-ui-danger-text)) 62%, transparent);
+    background: color-mix(in srgb, var(--klc-color-candle-down-body, var(--klc-color-ui-danger-text)) 64%, transparent);
   }
 
   .vp-bar-up {
     height: 100%;
-    background: color-mix(in srgb, var(--klc-color-candle-up, var(--klc-color-ui-accent)) 62%, transparent);
+    background: color-mix(in srgb, var(--klc-color-candle-up-body, var(--klc-color-ui-accent)) 68%, transparent);
   }
 
   .vp-tpo-letters {

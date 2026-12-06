@@ -4,7 +4,7 @@
  * - 维护四项跨窗格联动开关（品种 symbol / 周期 interval / 时间戳十字线 crosshair / 时间范围 timeRange）；
  * - 提供单格最大化（Alt+Enter）与跨格时间戳十字线广播总线。
  */
-import type { KLinePeriod } from '@363045841yyt/klinechart-core/market-data'
+import { KLinePeriod } from '@363045841yyt/klinechart-core/market-data'
 import { computed, type InjectionKey, type Ref, ref, shallowRef } from 'vue'
 
 export type MultiChartTopology = '1x1' | '1x2' | '2x1' | '1+2' | '2x2' | '2x3' | '2x4'
@@ -38,15 +38,15 @@ export const MULTI_CHART_TOPOLOGIES: ReadonlyArray<TopologyOption> = [
   { id: '2x4', label: '八宫格 (2×4)', shortLabel: '2×4', paneCount: 8 },
 ]
 
-/** 多周期共振默认副窗格周期序列（60m -> 15m -> 周线 -> 5m -> 4h -> 30m -> 月线）。 */
+/** 多周期共振默认副窗格周期序列（60m -> 15m -> 周线 -> 5m -> 30m -> 4h -> 月线）。 */
 export const SECONDARY_DEFAULT_PERIODS: ReadonlyArray<KLinePeriod> = [
-  '60' as KLinePeriod,
-  '15' as KLinePeriod,
-  'W' as KLinePeriod,
-  '5' as KLinePeriod,
-  '240' as KLinePeriod,
-  '30' as KLinePeriod,
-  'M' as KLinePeriod,
+  KLinePeriod.Min60,
+  KLinePeriod.Min15,
+  KLinePeriod.Weekly,
+  KLinePeriod.Min5,
+  KLinePeriod.Min30,
+  KLinePeriod.Hour4,
+  KLinePeriod.Monthly,
 ]
 
 export interface MultiChartGridContext {

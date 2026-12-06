@@ -2,8 +2,8 @@
   同屏多图分屏副窗格（#429）：
   - 与主图共享同一个 MarketRuntime 连接池与行情缓存；
   - 默认使用 canvas 渲染后端，确保 4 / 6 / 8 宫格并发挂载不耗尽浏览器 WebGL 上下文；
-  - 挂载完整绘图区 + 价格轴 + 时间轴骨架并绑定手势输入（平移 / 滚轮缩放 / 十字光标）；
-  - 支持独立切换周期、Electric Blue 焦点框、Alt+Enter 单格最大化，以及跨格时间戳十字线联动。
+  - 挂载完整绘图区（含 .scroll-content 滚动宽度同步）+ 价格轴 + 时间轴骨架并绑定手势输入；
+  - 顶栏采用矢量品牌圆标 + 精简周期芯片 + 图标动作，零冗余文字堆叠。
 -->
 <template>
   <section
@@ -14,9 +14,12 @@
     @pointerleave="onPointerLeave"
   >
     <header class="secondary-chart-pane__header">
-      <div class="secondary-chart-pane__ident">
+      <div
+        class="secondary-chart-pane__ident"
+        :title="symbolName ? `${symbolCode} · ${symbolName}` : symbolCode"
+      >
+        <SymbolAvatar v-if="avatarSymbol" :symbol="avatarSymbol" size="xs" />
         <span class="secondary-chart-pane__code">{{ symbolCode }}</span>
-        <span v-if="symbolName" class="secondary-chart-pane__name">{{ symbolName }}</span>
       </div>
 
       <div class="secondary-chart-pane__periods" role="group" aria-label="窗格周期切换">
@@ -51,7 +54,7 @@
 
     <div ref="stageHostRef" class="secondary-chart-pane__stage">
       <div ref="containerRef" class="secondary-chart-pane__container" tabindex="0">
-        <div class="secondary-chart-pane__scroll">
+        <div class="scroll-content secondary-chart-pane__scroll">
           <div ref="canvasLayerRef" class="secondary-chart-pane__canvas-layer">
             <canvas
               ref="xAxisCanvasRef"
@@ -87,9 +90,12 @@
   } from '@363045841yyt/klinechart-core'
   import { type ChartController, MAIN_PANE_ID } from '@363045841yyt/klinechart-core/controllers'
   import { bindChartInput } from '@363045841yyt/klinechart-core/input'
-  import type { KLinePeriod } from '@363045841yyt/klinechart-core/market-data'
+  import { KLinePeriod } from '@363045841yyt/klinechart-core/market-data'
   import BaseIconButton from '@vue-src/components/common/button/BaseIconButton.vue'
   import BaseTooltip from '@vue-src/components/common/overlay/BaseTooltip.vue'
+  import { resolveKnownBrandLogoUrl } from '@vue-src/components/symbol/logo/impl/knownBrandLogos.js'
+  import SymbolAvatar from '@vue-src/components/symbol/logo/SymbolAvatar.vue'
+  import type { SymbolLogoInput } from '@vue-src/components/symbol/logo/types.js'
   import { useControllerSignal } from '@vue-src/composables/chart/useControllerSignal.js'
   import type { CrosshairTimestampBroadcast } from '@vue-src/features/multi-chart/multiChartGrid.js'
   import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
@@ -97,12 +103,12 @@
   import IconTablerMinimize from '~icons/tabler/minimize'
 
   const QUICK_PERIODS: ReadonlyArray<{ value: KLinePeriod; label: string }> = [
-    { value: '5' as KLinePeriod, label: '5分' },
-    { value: '15' as KLinePeriod, label: '15分' },
-    { value: '60' as KLinePeriod, label: '1时' },
-    { value: '240' as KLinePeriod, label: '4时' },
-    { value: 'D' as KLinePeriod, label: '日' },
-    { value: 'W' as KLinePeriod, label: '周' },
+    { value: KLinePeriod.Min5, label: '5m' },
+    { value: KLinePeriod.Min15, label: '15m' },
+    { value: KLinePeriod.Min60, label: '1H' },
+    { value: KLinePeriod.Hour4, label: '4H' },
+    { value: KLinePeriod.Daily, label: '1D' },
+    { value: KLinePeriod.Weekly, label: '1W' },
   ]
 
   const props = defineProps<{
@@ -157,19 +163,38 @@
   const unsubs: Array<() => void> = []
   let disposed = false
 
-  const symbolCode = computed(
-    () => localSpec.value?.instrument.symbol ?? props.primarySpec?.instrument.symbol ?? '—',
+  const activeInstrument = computed(
+    () => localSpec.value?.instrument ?? props.primarySpec?.instrument ?? null,
   )
-  const symbolName = computed(
-    () => localSpec.value?.instrument.name ?? props.primarySpec?.instrument.name ?? '',
-  )
+  const symbolCode = computed(() => activeInstrument.value?.symbol ?? '—')
+  const symbolName = computed(() => activeInstrument.value?.name ?? '')
+  const avatarSymbol = computed<SymbolLogoInput | null>(() => {
+    const inst = activeInstrument.value
+    if (!inst) return null
+    return {
+      symbol: inst.symbol,
+      name: inst.name,
+      exchange: inst.exchange,
+      source: inst.source,
+      instrumentType: inst.instrumentType,
+      logoUrl: inst.logoUrl ?? resolveKnownBrandLogoUrl(inst.symbol),
+    }
+  })
   const paneLabel = computed(() => `${symbolCode.value} ${localPeriod.value}`)
+
+  function resolveCompatiblePeriod(base: SymbolSpec | null, desired: KLinePeriod): KLinePeriod {
+    const supported = base?.instrument?.capabilities?.bars?.periods
+    if (!supported || supported.length === 0 || supported.includes(desired)) {
+      return desired
+    }
+    return supported[0] ?? KLinePeriod.Daily
+  }
 
   function buildTargetSpec(base: SymbolSpec | null, period: KLinePeriod): SymbolSpec | null {
     if (!base) return null
     return {
       ...base,
-      period,
+      period: resolveCompatiblePeriod(base, period),
     }
   }
 
@@ -177,14 +202,16 @@
     const ctrl = localController.value
     if (!ctrl || !next) return
     localSpec.value = next
+    localPeriod.value = next.period as KLinePeriod
     await ctrl.setPrimaryMarket(next)
   }
 
   function selectPeriod(period: KLinePeriod): void {
-    localPeriod.value = period
     const base = localSpec.value ?? props.primarySpec
-    void applySpec(buildTargetSpec(base, period))
-    emit('period-change', period)
+    const nextSpec = buildTargetSpec(base, period)
+    localPeriod.value = (nextSpec?.period as KLinePeriod | undefined) ?? period
+    void applySpec(nextSpec)
+    emit('period-change', localPeriod.value)
   }
 
   function recomputeSyncedCrosshair(): void {
@@ -220,7 +247,7 @@
     const matchedBar = bars[start + bestVisibleIdx]
     const center = centers[bestVisibleIdx]
     syncedCrosshairX.value = center !== undefined ? Math.round(center) : null
-    syncedBarSummary.value = matchedBar ? `C ${formatLegendPrice(matchedBar.close)}` : ''
+    syncedBarSummary.value = matchedBar ? formatLegendPrice(matchedBar.close) : ''
   }
 
   function onPointerLeave(): void {
@@ -235,12 +262,12 @@
     const rightAxisLayer = rightAxisRef.value
     if (!stageHost || !container || !canvasLayer || !xAxisCanvas || !rightAxisLayer) return
 
-    const initialPeriod =
+    const desiredInitial =
       props.syncInterval && props.primarySpec?.period
         ? (props.primarySpec.period as KLinePeriod)
         : props.defaultPeriod
-    localPeriod.value = initialPeriod
-    const initialSpec = buildTargetSpec(props.primarySpec, initialPeriod)
+    const initialSpec = buildTargetSpec(props.primarySpec, desiredInitial)
+    localPeriod.value = (initialSpec?.period as KLinePeriod | undefined) ?? desiredInitial
     localSpec.value = initialSpec
 
     const ctrl = await createChartController({
@@ -259,7 +286,6 @@
         rendererBackend: 'canvas',
         theme: props.theme,
       },
-      ...(initialSpec ? { symbols: [initialSpec] } : {}),
     })
     if (disposed) {
       await ctrl.dispose()
@@ -271,6 +297,9 @@
       wheelTarget: stageHost,
       axisTargets: [rightAxisLayer],
     })
+    if (initialSpec) {
+      ctrl.setPrimaryMarket(initialSpec)
+    }
     emit('controller-ready', props.cellId, ctrl)
 
     ctrl.useRenderer({
@@ -322,12 +351,10 @@
           props.syncInterval && nextPrimary.period
             ? (nextPrimary.period as KLinePeriod)
             : localPeriod.value
-        localPeriod.value = period
         void applySpec(buildTargetSpec(nextPrimary, period))
       } else if (props.syncInterval && nextPrimary.period) {
         const period = nextPrimary.period as KLinePeriod
         if (period !== localPeriod.value) {
-          localPeriod.value = period
           void applySpec(buildTargetSpec(localSpec.value, period))
         }
       }
@@ -401,7 +428,7 @@
   .secondary-chart-pane__ident {
     display: inline-flex;
     align-items: center;
-    gap: var(--klc-space-4, 4px);
+    gap: var(--klc-space-6, 6px);
     min-width: 0;
     white-space: nowrap;
   }
@@ -409,13 +436,6 @@
   .secondary-chart-pane__code {
     color: var(--klc-color-ui-text);
     font-variant-numeric: tabular-nums;
-  }
-
-  .secondary-chart-pane__name {
-    color: var(--klc-color-ui-muted);
-    max-width: 84px;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 
   .secondary-chart-pane__periods {
@@ -431,6 +451,7 @@
     background: transparent;
     color: var(--klc-color-ui-muted);
     font: inherit;
+    font-variant-numeric: tabular-nums;
     cursor: pointer;
     white-space: nowrap;
   }

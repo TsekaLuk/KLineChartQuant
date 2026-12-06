@@ -387,6 +387,26 @@
       .sort((a, b) => b.price - a.price)
       .slice(0, 8)
 
+    // 品种处于阶段新高或新低时补齐延伸阻力/支撑档位，避免单侧为空
+    const avgBucketSize =
+      buckets.reduce((s, item) => s + item.size, 0) / Math.max(1, buckets.length)
+    while (above.length < 5) {
+      const anchor = above.at(-1)?.price ?? last.close
+      above.push({
+        price: anchor + step,
+        size: Math.max(1, avgBucketSize * (0.28 - above.length * 0.04)),
+      })
+    }
+    while (below.length < 5) {
+      const anchor = below.at(-1)?.price ?? last.close
+      const nextPrice = anchor - step
+      if (nextPrice <= 0) break
+      below.push({
+        price: nextPrice,
+        size: Math.max(1, avgBucketSize * (0.28 - below.length * 0.04)),
+      })
+    }
+
     let cumAsk = 0
     const askWithCum = above.map((b) => {
       cumAsk += b.size
@@ -463,11 +483,26 @@
   })
 
   const bidSharePct = computed(() => {
-    const bidSum = bidRows.value.reduce((s, r) => s + r.size, 0)
-    const askSum = askRows.value.reduce((s, r) => s + r.size, 0)
-    const total = bidSum + askSum
+    if (isLiveDepth.value) {
+      const bidSum = bidRows.value.reduce((s, r) => s + r.size, 0)
+      const askSum = askRows.value.reduce((s, r) => s + r.size, 0)
+      const total = bidSum + askSum
+      if (!(total > 0)) return 50
+      return Math.round((bidSum / total) * 100)
+    }
+    const recent = bars.value.slice(-30)
+    let buyPressure = 0
+    let sellPressure = 0
+    for (const b of recent) {
+      const vol = Math.max(0, b.volume ?? 0)
+      const range = b.high - b.low
+      const buyRatio = range > 0 ? (b.close - b.low) / range : b.close >= b.open ? 0.6 : 0.4
+      buyPressure += vol * buyRatio
+      sellPressure += vol * (1 - buyRatio)
+    }
+    const total = buyPressure + sellPressure
     if (!(total > 0)) return 50
-    return Math.round((bidSum / total) * 100)
+    return Math.min(95, Math.max(5, Math.round((buyPressure / total) * 100)))
   })
   const askSharePct = computed(() => 100 - bidSharePct.value)
 

@@ -204,7 +204,7 @@
   import BaseTabs from '@vue-src/components/common/tabs/BaseTabs.vue'
   import { useControllerSignal } from '@vue-src/composables/chart/useControllerSignal.js'
   import { useSlidingHighlight } from '@vue-src/composables/ui/useSlidingHighlight.js'
-  import { type Component, computed, ref, toRef } from 'vue'
+  import { type Component, computed, ref, shallowRef, toRef, watch } from 'vue'
   import IconTablerChartLine from '~icons/tabler/chart-line'
   import IconTablerCrosshair from '~icons/tabler/crosshair'
   import IconTablerEye from '~icons/tabler/eye'
@@ -385,7 +385,15 @@
     ]
   })
 
-  const indicatorSections = computed(() => {
+  interface IndicatorReadoutSection {
+    key: string
+    title: string
+    items: Array<{ label: string; value: string; color: string }>
+  }
+
+  const cachedIndicatorSections = shallowRef<ReadonlyArray<IndicatorReadoutSection>>([])
+
+  const liveIndicatorSections = computed<ReadonlyArray<IndicatorReadoutSection>>(() => {
     return legendRows.value
       .filter((row) => Boolean(row.indicator) && !row.hidden && row.texts.length > 0)
       .map((row) => {
@@ -423,6 +431,24 @@
       })
       .filter((sec) => sec.items.length > 0)
   })
+
+  watch(
+    liveIndicatorSections,
+    (next) => {
+      if (next.length > 0) {
+        cachedIndicatorSections.value = next
+      } else if (legendRows.value.every((row) => !row.indicator || row.hidden)) {
+        cachedIndicatorSections.value = []
+      }
+    },
+    { immediate: true },
+  )
+
+  const indicatorSections = computed(() =>
+    liveIndicatorSections.value.length > 0
+      ? liveIndicatorSections.value
+      : cachedIndicatorSections.value,
+  )
 </script>
 
 <style scoped>

@@ -420,7 +420,6 @@
       const bar = series[i]
       const prevSignal = desired[i - 1] ?? 0
       if (!bar) continue
-      const prevEquity = equity
 
       if (pos !== prevSignal) {
         if (pos !== 0 && entryPrice > 0) {
@@ -467,8 +466,9 @@
       if (markEquity > peak) peak = markEquity
       const dd = peak > 0 ? (peak - markEquity) / peak : 0
       if (dd > maxDd) maxDd = dd
+      const prevMark = equityCurve.at(-1) ?? 1
       equityCurve.push(markEquity)
-      barReturns.push(prevEquity > 0 ? (markEquity - prevEquity) / prevEquity : 0)
+      barReturns.push(prevMark > 0 ? (markEquity - prevMark) / prevMark : 0)
     }
 
     const finalEquity = equityCurve.at(-1) ?? 1

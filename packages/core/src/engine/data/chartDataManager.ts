@@ -47,7 +47,12 @@ import { resolveBarsSelection } from '../../data/service/index.js'
 import { EMPTY_TRADE_SNAPSHOT } from '../../data/trades/types.js'
 import { GENERIC_ERROR_CODES, KLineChartError } from '../../errors.js'
 import type { MarketSessionRegistry } from '../../foundation/config/marketSession/marketSessionRegistry.js'
-import { batch, type ReadonlySignal } from '../../foundation/reactivity/signal.js'
+import {
+  asReadonlySignal,
+  batch,
+  createSignal,
+  type ReadonlySignal,
+} from '../../foundation/reactivity/signal.js'
 import type { KLineData, TimeShareData } from '../../foundation/types/price.js'
 import { createScriptTimeContext } from './series/scriptTimeContext.js'
 import { readIndicatorBars } from '../calculation/market/impl/readIndicatorBars.js'
@@ -113,6 +118,7 @@ export class ChartDataManager {
   private _lastDataChange: DataChange<KLineData> | DataChange<TimeShareData> | null = null
   private _timeShareIndicatorBars: BarsSeries | null = null
   private prependedCount = 0
+  private readonly _replayCutoff = createSignal<number | null>(null)
   private _disposed = false
 
   constructor(deps: DataDependencies, dataState: DataStateModule, dmState: DataManagerStateModule) {
@@ -223,6 +229,55 @@ export class ChartDataManager {
     return snapshot.kind === ACTIVE_BUFFER_KIND.bars ? snapshot.data : []
   }
 
+  /** 回放截断时间戳信号；为 null 时处于实时/完整历史模式。 */
+  get replayCutoff(): ReadonlySignal<number | null> {
+    return asReadonlySignal(this._replayCutoff)
+  }
+
+  /** 读取未经回放截断的底层完整已缓存 K 线序列，供零网络开销步进与进度计算使用。 */
+  getRawData(): readonly KLineData[] {
+    const bars = this._activeData
+    return bars ? bars.data.peek().data : this.getData()
+  }
+
+  /** 设置或退出历史回放截断点，主序列、指标投影与 Agent 快照同步生效。 */
+  setReplayCutoff(timestamp: number | null): void {
+    const normalized =
+      timestamp !== null && Number.isFinite(timestamp) ? Math.trunc(timestamp) : null
+    if (this._replayCutoff.peek() === normalized) return
+    this._replayCutoff.set(normalized)
+    if (this.active?.kind === 'bars') {
+      batch(() => {
+        this.publishSnapshot(true)
+      })
+      this.deps.scheduleDraw()
+    }
+  }
+
+  /** 在底层缓存上按根数推进或回退回放截断点，返回新的截断时间戳。 */
+  stepReplay(stepBars = 1): number | null {
+    const cutoff = this._replayCutoff.peek()
+    const raw = this.getRawData()
+    if (cutoff === null || raw.length === 0) return null
+    let currentIdx = -1
+    for (let i = 0; i < raw.length; i++) {
+      if (raw[i]!.timestamp <= cutoff) currentIdx = i
+      else break
+    }
+    if (currentIdx < 0) currentIdx = 0
+    const nextIdx = Math.max(0, Math.min(raw.length - 1, currentIdx + Math.trunc(stepBars)))
+    const nextTs = raw[nextIdx]!.timestamp
+    this.setReplayCutoff(nextTs)
+    return nextTs
+  }
+
+  private sliceBarsForReplay(raw: ReadonlyArray<KLineData>): ReadonlyArray<KLineData> {
+    const cutoff = this._replayCutoff.peek()
+    if (cutoff === null || raw.length === 0) return raw
+    const sliced = raw.filter((bar) => bar.timestamp <= cutoff)
+    return sliced.length > 0 ? sliced : raw.slice(0, 1)
+  }
+
   get dataBuffer(): BarsSeries {
     const bars = this._activeData
     if (!bars) throw new Error('No active K-line series')
@@ -309,13 +364,21 @@ export class ChartDataManager {
       const change = bars.data.peek()
       const dataChanged = forceData || change !== this._lastDataChange
       if (dataChanged) this._lastDataChange = change
+      const cutoff = this._replayCutoff.peek()
+      const nextBars = dataChanged
+        ? this.sliceBarsForReplay(change.data)
+        : (this._dataState.readonly.data.peek() as ReadonlyArray<KLineData>)
+      if (dataChanged) {
+        this.deps.projectIndicatorFeed(
+          selection,
+          cutoff === null ? null : nextBars.map((item) => item.timestamp),
+        )
+      }
       this._dataState.actions.applyActiveBufferSnapshot(
         {
           kind: ACTIVE_BUFFER_KIND.bars,
           selection,
-          data: dataChanged
-            ? change.data
-            : (this._dataState.readonly.data.peek() as ReadonlyArray<KLineData>),
+          data: nextBars,
           loading: bars.loading.peek(),
           error: bars.lastError.peek(),
           timezone: bars.timezone,
@@ -585,6 +648,13 @@ export class ChartDataManager {
 
   commitPrimarySelection({ spec, selection, bars }: PreparedPrimarySeries): void {
     const previous = this.active
+    const sameInstrument =
+      previous !== null &&
+      selection !== null &&
+      previous.selection.instrumentKey === selection.instrumentKey
+    if (!sameInstrument && this._replayCutoff.peek() !== null) {
+      this._replayCutoff.set(null)
+    }
     const sameSelection = selection && this.isActiveSelection(selection)
     const reuseTimeShare = sameSelection && previous?.kind === 'timeShare' &&
       this._dmState.readonly.currentPeriod.peek() === spec?.period

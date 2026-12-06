@@ -61,8 +61,10 @@
         v-if="!showBackButton"
         class="top-toolbar__item"
         :model-value="kLineShape"
+        :volume-profile-mode="volumeProfileMode"
         :disabled-values="kLineShapeDisabled"
         @update:model-value="emit('kLineShapeChange', $event)"
+        @update:volume-profile-mode="emit('volumeProfileModeChange', $event)"
       />
       <IndicatorTemplateMenu
         v-if="!showBackButton"
@@ -70,6 +72,23 @@
         :controller="layoutController ?? null"
         @toggle-indicator="emit('toggleIndicator')"
       />
+      <BaseTooltip
+        v-if="!showBackButton"
+        content="K 线历史回放 (无未来函数)"
+        placement="bottom"
+      >
+        <button
+          type="button"
+          class="control-button top-toolbar__item replay-trigger"
+          :class="{ 'is-active': replayActive }"
+          :aria-pressed="!!replayActive"
+          aria-label="历史回放"
+          @click="emit('toggleReplay')"
+        >
+          <IconTablerRewindBackward10 class="replay-trigger__icon" aria-hidden="true" />
+          <span>回放</span>
+        </button>
+      </BaseTooltip>
       <BaseTooltip
         v-if="!showBackButton && kLineShape === FOOTPRINT_SHAPE"
         content="足迹图设置"
@@ -203,6 +222,7 @@
   import IconTablerDownload from '~icons/tabler/download'
   import IconTablerMaximize from '~icons/tabler/maximize'
   import IconTablerMinimize from '~icons/tabler/minimize'
+  import IconTablerRewindBackward10 from '~icons/tabler/rewind-backward-10'
   import IconTablerSettings from '~icons/tabler/settings'
   import KLineAdjustmentDropdown, { type KLineAdjustment } from './KLineAdjustmentDropdown.vue'
   import KLineLevelDropdown from './KLineLevelDropdown.vue'
@@ -299,6 +319,8 @@
       kLineLevel?: string
       kLineAdjust?: string
       kLineShape?: ChartSettings['klineShape']
+      volumeProfileMode?: ChartSettings['volumeProfileMode']
+      replayActive?: boolean
       /** 当前品种不支持、需要在形态菜单中置灰的取值。 */
       kLineShapeDisabled?: readonly string[]
       symbols?: SymbolItem[]
@@ -331,6 +353,11 @@
 
   const emit = defineEmits<{
     (e: 'kLineShapeChange', shape: NonNullable<ChartSettings['klineShape']>): void
+    (
+      e: 'volumeProfileModeChange',
+      mode: NonNullable<ChartSettings['volumeProfileMode']>,
+    ): void
+    (e: 'toggleReplay'): void
     (e: 'addOverlaySymbol', item: SymbolItem): void
     (e: 'removeOverlaySymbol', code: string): void
     (e: 'kLineLevelChange', level: KLineLevel): void
@@ -538,5 +565,21 @@
   .screenshot-message {
     color: var(--klc-color-ui-text);
     font-size: 12px;
+  }
+
+  .replay-trigger {
+    gap: var(--klc-space-4, 4px);
+    padding: 0 var(--klc-space-8, 8px);
+  }
+
+  .replay-trigger.is-active {
+    color: var(--klc-color-ui-accent);
+    background: var(--klc-color-ui-hover);
+  }
+
+  .replay-trigger__icon {
+    width: var(--klc-space-16, 16px);
+    height: var(--klc-space-16, 16px);
+    flex: 0 0 auto;
   }
 </style>

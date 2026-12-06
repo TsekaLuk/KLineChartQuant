@@ -36,9 +36,26 @@ describe('KLineShapeDropdown', () => {
     wrapper.unmount()
   })
 
-  it('未声明禁用形态时全部可选', async () => {
-    const { wrapper, item } = await openMenu({ modelValue: 'candlestick' })
-    expect(item('足迹图').disabled).toBe(false)
-    wrapper.unmount()
+  it('未声明禁用形态时全部可选，且支持切换平均 K 线、砖形图与筹码轮廓', async () => {
+    const first = await openMenu({
+      modelValue: 'candlestick',
+      volumeProfileMode: 'off',
+    })
+    expect(first.item('足迹图').disabled).toBe(false)
+    expect(first.item('平均 K 线').disabled).toBe(false)
+    expect(first.item('砖形图').disabled).toBe(false)
+    first.item('平均 K 线').click()
+    await flush()
+    expect(first.wrapper.emitted('update:modelValue')?.[0]).toEqual(['heikin-ashi'])
+    first.wrapper.unmount()
+
+    const second = await openMenu({
+      modelValue: 'heikin-ashi',
+      volumeProfileMode: 'off',
+    })
+    second.item('可见范围筹码 (VRVP)').click()
+    await flush()
+    expect(second.wrapper.emitted('update:volumeProfileMode')?.[0]).toEqual(['vrvp'])
+    second.wrapper.unmount()
   })
 })

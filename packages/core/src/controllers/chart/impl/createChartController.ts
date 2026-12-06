@@ -252,9 +252,63 @@ export async function createChartController(opts: ChartMountOptions): Promise<Ch
   })
   const formatAnchorTime = (timestamp: number): string =>
     formatDrawingAnchorTime(timestamp, chartTimezone())
+  const rawMarket = chart.getMarketData()
+  const replayGuardedMarket: Pick<
+    typeof rawMarket,
+    'queryBarsWindow' | 'queryTimeShare' | 'queryTimeShareRange'
+  > = {
+    queryBarsWindow: async (request) => {
+      const result = await rawMarket.queryBarsWindow(request)
+      const cutoff = chart.replayCutoff.peek()
+      if (cutoff === null) return result
+      const filtered = result.series.data.filter((bar) => bar.timestamp <= cutoff)
+      return {
+        ...result,
+        series: {
+          ...result.series,
+          data: filtered,
+        },
+      }
+    },
+    queryTimeShare: (request) => rawMarket.queryTimeShare(request),
+    queryTimeShareRange: (request) => rawMarket.queryTimeShareRange(request),
+  }
+  const replayGuardedIndicatorFacade = {
+    add: (
+      definitionId: string,
+      inputs?: Readonly<Record<string, unknown>>,
+      placement?: import('@/engine/pane/types.js').IndicatorPlacement,
+    ) => chart.indicators.add(definitionId, inputs, placement),
+    update: (
+      instanceId: string,
+      patch: {
+        indicatorId?: string
+        params?: Readonly<Record<string, unknown>>
+        hidden?: boolean
+      },
+    ) => chart.indicators.update(instanceId, patch),
+    move: (
+      instanceId: string,
+      target: { kind: 'pane'; paneId: string; index?: number },
+    ) => chart.indicators.move(instanceId, target),
+    remove: (instanceId: string) => chart.indicators.remove(instanceId),
+    instances: chart.indicators.instances,
+    readSeries: async (
+      request: { readonly definitionId: string; readonly inputs?: Readonly<Record<string, unknown>> },
+      signal: AbortSignal,
+    ) => {
+      const res = await chart.indicators.readSeries(request, signal)
+      const cutoff = chart.replayCutoff.peek()
+      if (cutoff === null) return res
+      return {
+        ...res,
+        timestamps: res.timestamps.filter((ts) => ts <= cutoff),
+      }
+    },
+  }
   const agentTools = createChartAgentToolDeps({
     indicators: createChartAgentIndicatorCommands({
-      facade: chart.indicators,
+      facade: replayGuardedIndicatorFacade,
       panes: chart.panes,
       loadIndicators: (indicatorIds) => runtime.definitions.load(indicatorIds),
       resolveCanonicalId: (indicatorId) => {
@@ -291,7 +345,7 @@ export async function createChartController(opts: ChartMountOptions): Promise<Ch
           ...(input.sources === undefined ? {} : { sources: input.sources }),
           ...(input.signal === undefined ? {} : { signal: input.signal }),
         }),
-      market: chart.getMarketData(),
+      market: replayGuardedMarket,
       now: Date.now,
       formatter: marketFormatter,
     }),
@@ -305,6 +359,7 @@ export async function createChartController(opts: ChartMountOptions): Promise<Ch
     selectedRange: chart.selectedRange,
     drawings: chart.drawing.drawings,
     selectedDrawingIds: chart.drawing.selectedIds,
+    replayCutoff: chart.replayCutoff,
     readPaneRow,
     formatAnchorTime,
     tools: agentTools,
@@ -370,6 +425,7 @@ export async function createChartController(opts: ChartMountOptions): Promise<Ch
     rightAxisEffectiveWidth: chart.rightAxisEffectiveWidth,
     leftAxisEffectiveWidth: chart.leftAxisEffectiveWidth,
     data: chart.data,
+    replayCutoff: chart.replayCutoff,
     withIndicatorData: (compute) => chart.withIndicatorData(compute),
     dataLoading: chart.loading,
     dataError: chart.dataError,

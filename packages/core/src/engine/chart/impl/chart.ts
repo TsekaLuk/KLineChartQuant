@@ -644,6 +644,26 @@ export class Chart {
     return this.dataManager.getData()
   }
 
+  /** 回放截断时间戳信号；null 表示实时/全量历史模式。 */
+  get replayCutoff(): ReadonlySignal<number | null> {
+    return this.dataManager.replayCutoff
+  }
+
+  /** 读取未经回放截断的底层完整已缓存 K 线序列。 */
+  getRawData(): readonly KLineData[] {
+    return this.dataManager.getRawData()
+  }
+
+  /** 设置或退出 K 线历史回放截断点。 */
+  setReplayCutoff(timestamp: number | null): void {
+    this.dataManager.setReplayCutoff(timestamp)
+  }
+
+  /** 在底层缓存上按根数推进或回退历史回放截断点。 */
+  stepReplay(stepBars = 1): number | null {
+    return this.dataManager.stepReplay(stepBars)
+  }
+
   /** 返回图表与 Agent 共用的实例级行情缓存。 */
   getMarketData(): MarketDataService {
     return this.dataManager.marketData

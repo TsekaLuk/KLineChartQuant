@@ -110,6 +110,21 @@ export function createDataMethods(chart: Chart, isDisposed: () => boolean) {
     return chart.getData()
   }
 
+  function getRawData(): ReadonlyArray<KLineData> {
+    if (isDisposed()) return []
+    return chart.getRawData()
+  }
+
+  function setReplayCutoff(timestamp: number | null): void {
+    if (isDisposed()) return
+    chart.setReplayCutoff(timestamp)
+  }
+
+  function stepReplay(stepBars = 1): number | null {
+    if (isDisposed()) return null
+    return chart.stepReplay(stepBars)
+  }
+
   return {
     methods: {
       setPrimaryMarket,
@@ -129,6 +144,9 @@ export function createDataMethods(chart: Chart, isDisposed: () => boolean) {
       setRangeSelection,
       clearRangeSelection,
       getData,
+      getRawData,
+      setReplayCutoff,
+      stepReplay,
     },
   }
 }

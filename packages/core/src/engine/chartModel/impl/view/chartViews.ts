@@ -44,6 +44,8 @@ export interface ChartViewDefinition {
 export type PrimaryRendererType =
   | 'candlestick'
   | 'hollow-candlestick'
+  | 'heikin-ashi'
+  | 'renko'
   | 'ohlc-bar'
   | 'high-low'
   | 'footprint'

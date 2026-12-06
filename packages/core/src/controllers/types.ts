@@ -422,6 +422,8 @@ export interface ChartController
   readonly rightAxisEffectiveWidth: ReadonlySignal<number>
   readonly leftAxisEffectiveWidth: ReadonlySignal<number>
   readonly data: ReadonlySignal<ReadonlyArray<KLineData>>
+  /** 历史回放（Bar Replay）截断时间戳；null 表示处于实时模式。 */
+  readonly replayCutoff: ReadonlySignal<number | null>
   readonly dataLoading: ReadonlySignal<boolean>
   /** 主品种最近一次显式拉取失败原因；成功或重置后为 null */
   readonly dataError: ReadonlySignal<string | null>
@@ -528,6 +530,12 @@ export interface ChartController
   /** 清除当前图表实例的行情缓存。 */
   clearMarketDataCache(): void
   getData(): ReadonlyArray<KLineData>
+  /** 读取未经历史回放截断的底层完整缓存序列。 */
+  getRawData(): ReadonlyArray<KLineData>
+  /** 设置或清除历史回放截断点（无未来函数隔离同步生效）。 */
+  setReplayCutoff(timestamp: number | null): void
+  /** 在已加载缓存上按根数步进历史回放截断点。 */
+  stepReplay(stepBars?: number): number | null
   /** 返回 K 线逻辑索引对应的时间戳，供双击切换分时等 UI 操作使用。 */
   getTimestampAtLogicalIndex(index: number): number | null
   getZoomLevelCount(): number

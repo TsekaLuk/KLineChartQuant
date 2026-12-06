@@ -4,6 +4,7 @@
     class="chart-wrapper"
     :data-theme="chartTheme"
     :style="[themeCssVars, { colorScheme: chartTheme }]"
+    @keydown.alt.enter.prevent="multiGrid.toggleMaximize()"
   >
     <div class="chart-workspace">
       <TopToolbar
@@ -23,6 +24,8 @@
         :k-line-level="kLineLevel"
         :k-line-adjust="kLineAdjust"
         :k-line-shape="kLineShape"
+        :volume-profile-mode="volumeProfileMode"
+        :replay-active="replayOpen"
         :k-line-shape-disabled="kLineShapeDisabled"
         :symbol-loading="symbolStatus === 'loading'"
         :symbol-error="symbolStatus === 'error'"
@@ -44,6 +47,8 @@
         @k-line-level-change="onKLineLevelChange"
         @k-line-adjust-change="onKLineAdjustChange"
         @k-line-shape-change="onKLineShapeChange"
+        @volume-profile-mode-change="onVolumeProfileModeChange"
+        @toggle-replay="replayOpen = !replayOpen"
         @symbol-change="onSymbolChange"
         @add-watchlist="addWatchlistItem"
         @back="onBackFromTimeShare"
@@ -83,9 +88,26 @@
         />
         <div class="chart-right">
           <div
+            class="chart-grid-stage"
+            :data-topology="multiGrid.topology.value"
+            :class="{
+              'is-multi': multiGrid.paneCount.value > 1 && multiGrid.maximizedCellId.value === null,
+            }"
+          >
+          <div
             ref="chartMainRef"
+            v-show="
+              multiGrid.maximizedCellId.value === null ||
+              multiGrid.maximizedCellId.value === 'cell-0'
+            "
             class="chart-main"
+            :class="{
+              'is-grid-focused':
+                multiGrid.paneCount.value > 1 && multiGrid.activeCellId.value === 'cell-0',
+            }"
             :style="{ '--chart-plot-bottom': `${props.bottomAxisHeight}px` }"
+            @pointerdown="multiGrid.focusCell('cell-0')"
+            @pointerleave="multiGrid.broadcastCrosshair('cell-0', null)"
           >
             <ChartNavigation
               v-if="hasPrimarySymbol"
@@ -164,6 +186,10 @@
             >
               <div class="scroll-content">
                 <div ref="canvasLayerRef" class="canvas-layer">
+                  <VolumeProfileOverlay
+                    :controller="controller"
+                    :mode="volumeProfileMode"
+                  />
                   <AlertLinesOverlay
                     v-if="alertLines.length"
                     :lines="alertLines"
@@ -328,18 +354,66 @@
                 @settings-change="handleSettingsChange"
               />
             </div>
+            <div
+              v-if="primarySyncedCrosshairX !== null"
+              class="primary-sync-crosshair"
+              :style="{ transform: `translateX(${primarySyncedCrosshairX}px)` }"
+              aria-hidden="true"
+            />
+            <BarReplayOverlay v-model:active="replayOpen" :controller="controller" />
           </div>
-          <StrategyTesterDrawer
-            v-if="strategyTesterOpen"
-            :controller="controller"
-            @close="strategyTesterOpen = false"
+          <SecondaryChartPane
+            v-for="(cellId, cellIdx) in multiGrid.secondaryCellIds.value"
+            v-show="
+              multiGrid.maximizedCellId.value === null ||
+              multiGrid.maximizedCellId.value === cellId
+            "
+            :key="cellId"
+            :cell-id="cellId"
+            :runtime="props.runtime"
+            :primary-spec="controllerSymbols[0] ?? null"
+            :default-period="secondaryDefaultPeriod(cellIdx)"
+            :theme="chartTheme"
+            :focused="multiGrid.activeCellId.value === cellId"
+            :maximized="multiGrid.maximizedCellId.value === cellId"
+            :sync-symbol="multiGrid.sync.value.symbol"
+            :sync-interval="multiGrid.sync.value.interval"
+            :sync-crosshair="multiGrid.sync.value.crosshair"
+            :sync-time-range="multiGrid.sync.value.timeRange"
+            :synced-range="primaryVisibleRange"
+            :crosshair-broadcast="multiGrid.crosshairBroadcast.value"
+            @focus="multiGrid.focusCell(cellId)"
+            @toggle-maximize="multiGrid.toggleMaximize(cellId)"
+            @controller-ready="onSecondaryControllerReady"
+            @period-change="onSecondaryPeriodChange"
+            @crosshair-move="onSecondaryCrosshairMove"
           />
-          <RangePresetBar :controller="controller" :supported-periods="supportedPeriods">
+          </div>
+          <MarketScreenerDrawer
+            v-if="bottomDrawer === 'screener'"
+            :runtime="props.runtime"
+            @select-symbol="onScreenerSelectSymbol"
+            @close="bottomDrawer = 'none'"
+          />
+          <StrategyTesterDrawer
+            v-else-if="bottomDrawer === 'tester'"
+            :controller="focusedController"
+            @close="bottomDrawer = 'none'"
+          />
+          <RangePresetBar :controller="focusedController" :supported-periods="supportedPeriods">
             <template #end>
               <BaseButton
                 variant="chip"
-                :aria-pressed="strategyTesterOpen"
-                @click="strategyTesterOpen = !strategyTesterOpen"
+                :aria-pressed="bottomDrawer === 'screener'"
+                @click="toggleBottomDrawer('screener')"
+              >
+                <IconTablerRadar2 class="tester-trigger-icon" aria-hidden="true" />
+                <span>筛选器</span>
+              </BaseButton>
+              <BaseButton
+                variant="chip"
+                :aria-pressed="bottomDrawer === 'tester'"
+                @click="toggleBottomDrawer('tester')"
               >
                 <IconTablerChartArrowsVertical class="tester-trigger-icon" aria-hidden="true" />
                 <span>策略测试器</span>
@@ -503,6 +577,7 @@
     onBeforeUpdate,
     onMounted,
     onUnmounted,
+    provide,
     ref,
     shallowRef,
     useSlots,
@@ -533,8 +608,17 @@
   import ExportProgressDialog from '@vue-src/components/export/ExportProgressDialog.vue'
   import RangeSelectionExport from '@vue-src/components/export/RangeSelectionExport.vue'
   import IndicatorSelector from '@vue-src/components/indicator/IndicatorSelector.vue'
+  import VolumeProfileOverlay from '@vue-src/components/profile/VolumeProfileOverlay.vue'
+  import BarReplayOverlay from '@vue-src/components/replay/BarReplayOverlay.vue'
+  import {
+    createMultiChartGridState,
+    MULTI_CHART_GRID_KEY,
+    SECONDARY_DEFAULT_PERIODS,
+  } from '@vue-src/features/multi-chart/multiChartGrid.js'
   import IconTablerChartArrowsVertical from '~icons/tabler/chart-arrows-vertical'
+  import IconTablerRadar2 from '~icons/tabler/radar-2'
   import CanvasToolbarStack from './CanvasToolbarStack.vue'
+  import SecondaryChartPane from './SecondaryChartPane.vue'
 
   const ScriptEditorHost = defineAsyncComponent(
     () => import('@vue-src/components/script/ScriptEditorHost.vue'),
@@ -542,7 +626,14 @@
   const StrategyTesterDrawer = defineAsyncComponent(
     () => import('@vue-src/components/backtest/StrategyTesterDrawer.vue'),
   )
-  const strategyTesterOpen = ref(false)
+  const MarketScreenerDrawer = defineAsyncComponent(
+    () => import('@vue-src/components/screener/MarketScreenerDrawer.vue'),
+  )
+  const bottomDrawer = ref<'none' | 'screener' | 'tester'>('none')
+  const replayOpen = ref(false)
+  function toggleBottomDrawer(target: 'screener' | 'tester'): void {
+    bottomDrawer.value = bottomDrawer.value === target ? 'none' : target
+  }
 
   import BatchStockDialog from '@vue-src/components/symbol/BatchStockDialog.vue'
   import LeftToolbar from '@vue-src/components/toolbar/LeftToolbar.vue'
@@ -667,6 +758,9 @@
   )
 
   const marketDataContext = provideMarketDataContext(props.runtime.market)
+  const multiGrid = createMultiChartGridState(props.layoutStorageId ?? 'default')
+  provide(MULTI_CHART_GRID_KEY, multiGrid)
+  const secondaryControllers = new Map<string, ChartController>()
   const appRuntime = tryUseAppRuntime()
   const aggregationSources = useMarketDataSourceCatalog(marketDataContext)
   const { enabledNames: enabledSourceNames, enabledNameSet: enabledSourceNameSet } =
@@ -1005,6 +1099,7 @@
     () => _initialResolved,
   )
   const kLineShape = computed(() => liveSettings.value.klineShape ?? 'candlestick')
+  const volumeProfileMode = computed(() => liveSettings.value.volumeProfileMode ?? 'off')
   const footprintSupported = useControllerSignal(
     controller,
     (ctrl) => ctrl.footprintSupported,
@@ -1016,6 +1111,138 @@
   )
   function onKLineShapeChange(shape: NonNullable<ChartSettings['klineShape']>): void {
     handleSettingsChange({ ...liveSettings.value, klineShape: shape })
+  }
+  function onVolumeProfileModeChange(
+    mode: NonNullable<ChartSettings['volumeProfileMode']>,
+  ): void {
+    handleSettingsChange({ ...liveSettings.value, volumeProfileMode: mode })
+  }
+
+  const primaryVisibleRange = useControllerSignal(
+    controller,
+    (ctrl) => ctrl.selectedRange,
+    () => null,
+  )
+  const focusedController = computed<ChartController | null>(() => {
+    const activeId = multiGrid.activeCellId.value
+    if (activeId === 'cell-0') return controller.value
+    return secondaryControllers.get(activeId) ?? controller.value
+  })
+  const primarySyncedCrosshairX = ref<number | null>(null)
+  let primaryFrameCenters: {
+    centers: readonly number[]
+    start: number
+    timestamps: readonly number[]
+  } | null = null
+
+  function recomputePrimarySyncedCrosshair(): void {
+    const broadcast = multiGrid.crosshairBroadcast.value
+    if (
+      !multiGrid.sync.value.crosshair ||
+      !broadcast ||
+      broadcast.sourceCellId === 'cell-0' ||
+      !primaryFrameCenters ||
+      primaryFrameCenters.centers.length === 0
+    ) {
+      primarySyncedCrosshairX.value = null
+      return
+    }
+    const { centers, start, timestamps } = primaryFrameCenters
+    let bestIdx = -1
+    let bestDiff = Infinity
+    for (let i = 0; i < centers.length; i++) {
+      const ts = timestamps[start + i]
+      if (ts === undefined) continue
+      const diff = Math.abs(ts - broadcast.timestamp)
+      if (diff < bestDiff) {
+        bestDiff = diff
+        bestIdx = i
+      }
+    }
+    const center = bestIdx >= 0 ? centers[bestIdx] : undefined
+    primarySyncedCrosshairX.value = center !== undefined ? Math.round(center) : null
+  }
+
+  watch(
+    controller,
+    (ctrl, _, onCleanup) => {
+      if (!ctrl) return
+      const syncLayerId = 'primary-grid-sync-probe'
+      ctrl.useRenderer({
+        id: syncLayerId,
+        role: 'overlay',
+        pane: MAIN_PANE_ID,
+        z: 0,
+        visible: true,
+        paint: (ctx) => {
+          primaryFrameCenters = {
+            centers: ctx.kLineCenters.slice(),
+            start: ctx.range.start,
+            timestamps: ctx.data.map((b) => b.timestamp),
+          }
+          recomputePrimarySyncedCrosshair()
+        },
+        dispose: () => {
+          primaryFrameCenters = null
+        },
+      })
+      const unsubInteraction = ctrl.interactionState.subscribe(() => {
+        if (multiGrid.paneCount.value <= 1) return
+        const idx = ctrl.interactionState.peek().hoveredIndex
+        if (idx === null || idx < 0) {
+          multiGrid.broadcastCrosshair('cell-0', null)
+          return
+        }
+        const bar = ctrl.getData()[idx]
+        multiGrid.broadcastCrosshair('cell-0', bar ? bar.timestamp : null)
+      })
+      onCleanup(() => {
+        unsubInteraction()
+        ctrl.removeRenderer(syncLayerId)
+      })
+    },
+    { immediate: true },
+  )
+
+  watch(
+    () => multiGrid.crosshairBroadcast.value,
+    () => recomputePrimarySyncedCrosshair(),
+  )
+
+  function secondaryDefaultPeriod(cellIdx: number): KLinePeriod {
+    return (
+      SECONDARY_DEFAULT_PERIODS[cellIdx % SECONDARY_DEFAULT_PERIODS.length] ??
+      KLinePeriod.Min60
+    )
+  }
+
+  function onSecondaryControllerReady(cellId: string, ctrl: ChartController | null): void {
+    if (ctrl) secondaryControllers.set(cellId, ctrl)
+    else secondaryControllers.delete(cellId)
+  }
+
+  function onSecondaryPeriodChange(period: KLinePeriod): void {
+    if (multiGrid.sync.value.interval) {
+      applyPeriod(period)
+    }
+  }
+
+  function onSecondaryCrosshairMove(cellId: string, timestamp: number | null): void {
+    multiGrid.broadcastCrosshair(cellId, timestamp)
+  }
+
+  function onScreenerSelectSymbol(
+    item: import('@vue-src/composables/symbol/useSymbolSearch.js').SearchableSymbol,
+  ): void {
+    const activeId = multiGrid.activeCellId.value
+    if (!multiGrid.sync.value.symbol && activeId !== 'cell-0') {
+      const targetCtrl = secondaryControllers.get(activeId)
+      if (targetCtrl) {
+        switchChartSymbol(targetCtrl, item)
+        return
+      }
+    }
+    onSymbolChange(item as SymbolItem)
   }
 
   const showBatchStockDialog = ref(false)
@@ -2313,6 +2540,69 @@
     width: 13px;
     height: 13px;
     flex: 0 0 auto;
+  }
+
+  .chart-grid-stage {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .chart-grid-stage.is-multi {
+    display: grid;
+    gap: var(--klc-space-4, 4px);
+  }
+
+  .chart-grid-stage.is-multi[data-topology='1x2'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .chart-grid-stage.is-multi[data-topology='2x1'] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+  }
+
+  .chart-grid-stage.is-multi[data-topology='1+2'] {
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+  }
+
+  .chart-grid-stage.is-multi[data-topology='1+2'] > .chart-main {
+    grid-row: 1 / span 2;
+  }
+
+  .chart-grid-stage.is-multi[data-topology='2x2'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+  }
+
+  .chart-grid-stage.is-multi[data-topology='2x3'] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+  }
+
+  .chart-grid-stage.is-multi[data-topology='2x4'] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+  }
+
+  .chart-main.is-grid-focused {
+    border-color: var(--klc-color-ui-accent);
+  }
+
+  .primary-sync-crosshair {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 0;
+    border-left: 1px dashed var(--klc-color-ui-accent);
+    opacity: 0.72;
+    pointer-events: none;
+    z-index: var(--klc-z-index-chart-overlay);
   }
 
 </style>

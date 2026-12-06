@@ -1,8 +1,9 @@
 <!--
-  跨市场标的筛选器与板块市值热力图抽屉（#431）：
-  - 资产池入口集成官方地区/资产 SVG CDN 徽标（CN / BTC / US），视图切换采用纯图标分段器；
-  - 每一行筛选标的与每一块热力图磁贴均渲染官方矢量品牌圆标（SymbolAvatar），去除冗余胶囊堆叠；
-  - 在线时从当前 MarketRuntime 增量拉取真实 K 线重算 RSI(14)、MA20 偏离与 20 柱迷你走势。
+  跨市场标的筛选器与 d3-hierarchy 正交矩形树图（Squarified Treemap）热力图（#431）：
+  - 资产池入口集成官方地区/加密 SVG CDN 徽标（CN / BTC / US），视图切换采用纯图标分段器；
+  - 热力图采用业界标准 d3-hierarchy (treemapSquarify) 引擎实时计算二维市值面积嵌套排布，
+    配合 TradingView 七阶涨跌色阶、居中光学对齐（Logo + 代码 + 涨跌幅）与面积自适应 LOD；
+  - 点击任意筛选行或树图色块一键秒切主图品种。
 -->
 <template>
   <section
@@ -53,12 +54,12 @@
             role="tab"
             aria-label="多因子筛选"
             :aria-selected="activeView === 'table'"
-            @click="activeView = 'table'"
+            @click="switchView('table')"
           >
             <IconTablerListDetails aria-hidden="true" />
           </button>
         </BaseTooltip>
-        <BaseTooltip content="板块市值热力图" placement="top">
+        <BaseTooltip content="板块市值热力图 (Squarified Treemap)" placement="top">
           <button
             type="button"
             class="screener-view-btn"
@@ -66,7 +67,7 @@
             role="tab"
             aria-label="板块市值热图"
             :aria-selected="activeView === 'heatmap'"
-            @click="activeView = 'heatmap'"
+            @click="switchView('heatmap')"
           >
             <IconTablerChartTreemap aria-hidden="true" />
           </button>
@@ -90,6 +91,18 @@
           <IconTablerBolt v-else-if="preset.id === 'leaders'" class="screener-factor-chip__icon" aria-hidden="true" />
           <span>{{ preset.label }}</span>
         </button>
+      </div>
+
+      <div v-else class="treemap-legend" aria-label="涨跌幅色阶图例">
+        <span class="treemap-legend__label">-3%</span>
+        <span class="treemap-legend__swatch is-down-3" />
+        <span class="treemap-legend__swatch is-down-2" />
+        <span class="treemap-legend__swatch is-down-1" />
+        <span class="treemap-legend__swatch is-flat" />
+        <span class="treemap-legend__swatch is-up-1" />
+        <span class="treemap-legend__swatch is-up-2" />
+        <span class="treemap-legend__swatch is-up-3" />
+        <span class="treemap-legend__label">+3%</span>
       </div>
 
       <div class="market-screener__actions">
@@ -209,43 +222,67 @@
       </div>
     </div>
 
-    <div v-else class="market-screener__heatmap">
-      <section
-        v-for="group in sectorGroups"
-        :key="group.sector"
-        class="heatmap-sector"
-        :style="{ flexGrow: group.totalWeight }"
-      >
-        <header class="heatmap-sector__title">
-          <span>{{ group.sector }}</span>
-          <span class="heatmap-sector__avg" :class="toneClass(group.avgChangePct)">
-            {{ group.avgChangePct >= 0 ? '+' : '' }}{{ group.avgChangePct.toFixed(2) }}%
-          </span>
-        </header>
-        <div class="heatmap-sector__tiles">
-          <button
-            v-for="tile in group.items"
-            :key="tile.id"
-            type="button"
-            class="heatmap-tile"
-            :class="heatmapTileClass(tile.changePct)"
-            :style="{ flexGrow: Math.max(1, Math.round(tile.weight)) }"
-            :aria-label="`${tile.shortName} (${tile.symbol}) ${tile.changePct >= 0 ? '+' : ''}${tile.changePct.toFixed(2)}%`"
-            @click="selectRow(tile)"
+    <div ref="heatmapHostRef" v-else class="treemap-stage">
+      <template v-if="treemapLayout.leaves.length > 0">
+        <!-- 板块分组顶栏（由 d3-hierarchy 计算精确二维外框） -->
+        <div
+          v-for="sec in treemapLayout.sectors"
+          :key="sec.sector"
+          class="treemap-sector-head"
+          :style="{
+            transform: `translate(${sec.x}px, ${sec.y}px)`,
+            width: `${sec.w}px`,
+          }"
+        >
+          <span v-if="sec.w >= 72" class="treemap-sector-head__name">{{ sec.sector }} ›</span>
+          <span
+            v-if="sec.w >= 118"
+            class="treemap-sector-head__chg"
+            :class="toneClass(sec.avgChangePct)"
           >
-            <div class="heatmap-tile__head">
-              <SymbolAvatar :symbol="toLogoInput(tile)" size="xs" />
-              <span class="heatmap-tile__symbol">{{ tile.shortName }}</span>
-            </div>
-            <div class="heatmap-tile__foot">
-              <span class="heatmap-tile__chg">
-                {{ tile.changePct >= 0 ? '+' : '' }}{{ tile.changePct.toFixed(2) }}%
-              </span>
-              <span class="heatmap-tile__code">{{ tile.symbol }}</span>
-            </div>
-          </button>
+            {{ sec.avgChangePct >= 0 ? '+' : '' }}{{ sec.avgChangePct.toFixed(2) }}%
+          </span>
         </div>
-      </section>
+
+        <!-- 成分股二维 Squarified Treemap 矩形块 -->
+        <button
+          v-for="cell in treemapLayout.leaves"
+          :key="cell.row.id"
+          type="button"
+          class="treemap-cell"
+          :class="heatmapBandClass(cell.row.changePct)"
+          :style="{
+            transform: `translate(${cell.x}px, ${cell.y}px)`,
+            width: `${cell.w}px`,
+            height: `${cell.h}px`,
+          }"
+          :title="`${cell.row.shortName} (${cell.row.symbol}) · 最新 ${formatPrice(cell.row.price)} · ${cell.row.changePct >= 0 ? '+' : ''}${cell.row.changePct.toFixed(2)}% · 成交 ${cell.row.turnoverLabel}`"
+          :aria-label="`${cell.row.shortName} (${cell.row.symbol}) ${cell.row.changePct >= 0 ? '+' : ''}${cell.row.changePct.toFixed(2)}%`"
+          @click="selectRow(cell.row)"
+        >
+          <SymbolAvatar
+            v-if="cell.lod === 'xl' || cell.lod === 'lg'"
+            class="treemap-cell__avatar"
+            :symbol="toLogoInput(cell.row)"
+            :size="cell.lod === 'xl' ? 'md' : 'xs'"
+          />
+          <span v-if="cell.lod !== 'dot'" class="treemap-cell__label">
+            {{ cell.displayTitle }}
+          </span>
+          <span
+            v-if="cell.lod === 'xl' || cell.lod === 'lg' || cell.lod === 'md'"
+            class="treemap-cell__chg"
+          >
+            {{ cell.row.changePct >= 0 ? '+' : '' }}{{ cell.row.changePct.toFixed(2) }}%
+          </span>
+          <span v-if="cell.lod === 'xl'" class="treemap-cell__sub">
+            {{ cell.row.turnoverLabel }}
+          </span>
+        </button>
+      </template>
+      <div v-else class="market-screener__empty">
+        暂无匹配搜索词的板块热图成分股。
+      </div>
     </div>
   </section>
 </template>
@@ -267,7 +304,8 @@
   import SymbolAvatar from '@vue-src/components/symbol/logo/SymbolAvatar.vue'
   import type { SymbolLogoInput } from '@vue-src/components/symbol/logo/types.js'
   import type { SearchableSymbol } from '@vue-src/composables/symbol/useSymbolSearch.js'
-  import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+  import { hierarchy, treemap, treemapSquarify } from 'd3-hierarchy'
+  import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
   import IconTablerArrowDownRight from '~icons/tabler/arrow-down-right'
   import IconTablerArrowUpRight from '~icons/tabler/arrow-up-right'
   import IconTablerBolt from '~icons/tabler/bolt'
@@ -283,6 +321,7 @@
   type PoolId = 'cn' | 'crypto' | 'us'
   type FactorPresetId = 'all' | 'breakout' | 'oversold' | 'bullish' | 'leaders'
   type SortKey = 'price' | 'changePct' | 'turnoverScore' | 'rsi14' | 'ma20DevPct'
+  type CellLod = 'xl' | 'lg' | 'md' | 'sm' | 'dot'
 
   interface SeedInstrument {
     readonly id: string
@@ -313,6 +352,14 @@
     readonly ratingTone: 'bull' | 'neutral' | 'bear'
   }
 
+  interface TreemapTreeDatum {
+    readonly kind: 'root' | 'sector' | 'leaf'
+    readonly name: string
+    readonly avgChangePct?: number
+    readonly row?: ScreenerRow
+    readonly children?: ReadonlyArray<TreemapTreeDatum>
+  }
+
   const ASSET_POOLS: ReadonlyArray<{
     id: PoolId
     label: string
@@ -338,36 +385,56 @@
 
   const POOL_SEEDS: Record<PoolId, ReadonlyArray<SeedInstrument>> = {
     cn: [
-      { id: 'gotdx:stock:1:600519', symbol: '600519', name: '贵州茅台', shortName: '贵州茅台', source: 'gotdx', exchange: 'SH', instrumentType: InstrumentType.Stock, sector: '白酒消费', weight: 19, basePrice: 1513.0, baseChangePct: 1.89, turnoverScore: 86.4, turnoverLabel: '86.4亿', baseRsi: 61.4, baseMaDev: 3.42 },
-      { id: 'gotdx:stock:0:000858', symbol: '000858', name: '五粮液', shortName: '五粮液', source: 'gotdx', exchange: 'SZ', instrumentType: InstrumentType.Stock, sector: '白酒消费', weight: 9, basePrice: 146.8, baseChangePct: 1.35, turnoverScore: 41.2, turnoverLabel: '41.2亿', baseRsi: 56.2, baseMaDev: 2.15 },
-      { id: 'gotdx:stock:0:300750', symbol: '300750', name: '宁德时代', shortName: '宁德时代', source: 'gotdx', exchange: 'SZ', instrumentType: InstrumentType.Stock, sector: '新能源链', weight: 16, basePrice: 268.5, baseChangePct: 2.74, turnoverScore: 112.5, turnoverLabel: '112.5亿', baseRsi: 66.8, baseMaDev: 5.18 },
-      { id: 'gotdx:stock:0:002594', symbol: '002594', name: '比亚迪', shortName: '比亚迪', source: 'gotdx', exchange: 'SZ', instrumentType: InstrumentType.Stock, sector: '新能源链', weight: 13, basePrice: 294.2, baseChangePct: 1.62, turnoverScore: 74.8, turnoverLabel: '74.8亿', baseRsi: 58.9, baseMaDev: 2.86 },
-      { id: 'gotdx:stock:1:601012', symbol: '601012', name: '隆基绿能', shortName: '隆基绿能', source: 'gotdx', exchange: 'SH', instrumentType: InstrumentType.Stock, sector: '新能源链', weight: 6, basePrice: 18.42, baseChangePct: -1.48, turnoverScore: 28.6, turnoverLabel: '28.6亿', baseRsi: 34.6, baseMaDev: -3.95 },
-      { id: 'gotdx:stock:1:688981', symbol: '688981', name: '中芯国际', shortName: '中芯国际', source: 'gotdx', exchange: 'SH', instrumentType: InstrumentType.Stock, sector: '半导体算力', weight: 12, basePrice: 96.4, baseChangePct: 3.85, turnoverScore: 138.2, turnoverLabel: '138.2亿', baseRsi: 69.2, baseMaDev: 6.74 },
-      { id: 'gotdx:stock:0:002371', symbol: '002371', name: '北方华创', shortName: '北方华创', source: 'gotdx', exchange: 'SZ', instrumentType: InstrumentType.Stock, sector: '半导体算力', weight: 8, basePrice: 412.0, baseChangePct: 2.31, turnoverScore: 53.9, turnoverLabel: '53.9亿', baseRsi: 62.5, baseMaDev: 4.12 },
-      { id: 'gotdx:stock:1:688256', symbol: '688256', name: '寒武纪', shortName: '寒武纪', source: 'gotdx', exchange: 'SH', instrumentType: InstrumentType.Stock, sector: '半导体算力', weight: 9, basePrice: 628.0, baseChangePct: -0.92, turnoverScore: 67.1, turnoverLabel: '67.1亿', baseRsi: 47.8, baseMaDev: -0.85 },
-      { id: 'gotdx:stock:1:600036', symbol: '600036', name: '招商银行', shortName: '招商银行', source: 'gotdx', exchange: 'SH', instrumentType: InstrumentType.Stock, sector: '大金融', weight: 12, basePrice: 39.65, baseChangePct: 0.76, turnoverScore: 49.3, turnoverLabel: '49.3亿', baseRsi: 53.4, baseMaDev: 1.28 },
-      { id: 'gotdx:stock:1:601318', symbol: '601318', name: '中国平安', shortName: '中国平安', source: 'gotdx', exchange: 'SH', instrumentType: InstrumentType.Stock, sector: '大金融', weight: 11, basePrice: 54.18, baseChangePct: -0.64, turnoverScore: 58.7, turnoverLabel: '58.7亿', baseRsi: 37.9, baseMaDev: -1.62 },
+      { id: 'gotdx:stock:1:600519', symbol: '600519', name: '贵州茅台', shortName: '贵州茅台', source: 'gotdx', exchange: 'SH', instrumentType: InstrumentType.Stock, sector: '消费与医药', weight: 21, basePrice: 1513.0, baseChangePct: 1.89, turnoverScore: 86.4, turnoverLabel: '86.4亿', baseRsi: 61.4, baseMaDev: 3.42 },
+      { id: 'gotdx:stock:0:000858', symbol: '000858', name: '五粮液', shortName: '五粮液', source: 'gotdx', exchange: 'SZ', instrumentType: InstrumentType.Stock, sector: '消费与医药', weight: 8, basePrice: 146.8, baseChangePct: 1.35, turnoverScore: 41.2, turnoverLabel: '41.2亿', baseRsi: 56.2, baseMaDev: 2.15 },
+      { id: 'gotdx:stock:0:000333', symbol: '000333', name: '美的集团', shortName: '美的集团', source: 'gotdx', exchange: 'SZ', instrumentType: InstrumentType.Stock, sector: '消费与医药', weight: 9, basePrice: 73.6, baseChangePct: 0.92, turnoverScore: 36.8, turnoverLabel: '36.8亿', baseRsi: 54.8, baseMaDev: 1.76 },
+      { id: 'gotdx:stock:1:600276', symbol: '600276', name: '恒瑞医药', shortName: '恒瑞医药', source: 'gotdx', exchange: 'SH', instrumentType: InstrumentType.Stock, sector: '消费与医药', weight: 6, basePrice: 48.9, baseChangePct: -0.78, turnoverScore: 29.4, turnoverLabel: '29.4亿', baseRsi: 44.2, baseMaDev: -1.12 },
+      { id: 'gotdx:stock:0:300750', symbol: '300750', name: '宁德时代', shortName: '宁德时代', source: 'gotdx', exchange: 'SZ', instrumentType: InstrumentType.Stock, sector: '新能源制造', weight: 17, basePrice: 268.5, baseChangePct: 2.74, turnoverScore: 112.5, turnoverLabel: '112.5亿', baseRsi: 66.8, baseMaDev: 5.18 },
+      { id: 'gotdx:stock:0:002594', symbol: '002594', name: '比亚迪', shortName: '比亚迪', source: 'gotdx', exchange: 'SZ', instrumentType: InstrumentType.Stock, sector: '新能源制造', weight: 13, basePrice: 294.2, baseChangePct: 1.62, turnoverScore: 74.8, turnoverLabel: '74.8亿', baseRsi: 58.9, baseMaDev: 2.86 },
+      { id: 'gotdx:stock:1:601012', symbol: '601012', name: '隆基绿能', shortName: '隆基绿能', source: 'gotdx', exchange: 'SH', instrumentType: InstrumentType.Stock, sector: '新能源制造', weight: 5, basePrice: 18.42, baseChangePct: -1.94, turnoverScore: 28.6, turnoverLabel: '28.6亿', baseRsi: 34.6, baseMaDev: -3.95 },
+      { id: 'gotdx:stock:1:688981', symbol: '688981', name: '中芯国际', shortName: '中芯国际', source: 'gotdx', exchange: 'SH', instrumentType: InstrumentType.Stock, sector: '半导体算力', weight: 13, basePrice: 96.4, baseChangePct: 3.85, turnoverScore: 138.2, turnoverLabel: '138.2亿', baseRsi: 69.2, baseMaDev: 6.74 },
+      { id: 'gotdx:stock:1:601138', symbol: '601138', name: '工业富联', shortName: '工业富联', source: 'gotdx', exchange: 'SH', instrumentType: InstrumentType.Stock, sector: '半导体算力', weight: 9, basePrice: 24.8, baseChangePct: 2.65, turnoverScore: 64.5, turnoverLabel: '64.5亿', baseRsi: 63.4, baseMaDev: 4.35 },
+      { id: 'gotdx:stock:0:002371', symbol: '002371', name: '北方华创', shortName: '北方华创', source: 'gotdx', exchange: 'SZ', instrumentType: InstrumentType.Stock, sector: '半导体算力', weight: 7, basePrice: 412.0, baseChangePct: 2.31, turnoverScore: 53.9, turnoverLabel: '53.9亿', baseRsi: 62.5, baseMaDev: 4.12 },
+      { id: 'gotdx:stock:1:688256', symbol: '688256', name: '寒武纪', shortName: '寒武纪', source: 'gotdx', exchange: 'SH', instrumentType: InstrumentType.Stock, sector: '半导体算力', weight: 8, basePrice: 628.0, baseChangePct: -1.32, turnoverScore: 67.1, turnoverLabel: '67.1亿', baseRsi: 45.8, baseMaDev: -1.25 },
+      { id: 'gotdx:stock:0:002475', symbol: '002475', name: '立讯精密', shortName: '立讯精密', source: 'gotdx', exchange: 'SZ', instrumentType: InstrumentType.Stock, sector: '半导体算力', weight: 6, basePrice: 42.1, baseChangePct: 1.18, turnoverScore: 48.2, turnoverLabel: '48.2亿', baseRsi: 55.6, baseMaDev: 1.95 },
+      { id: 'gotdx:stock:1:601398', symbol: '601398', name: '工商银行', shortName: '工商银行', source: 'gotdx', exchange: 'SH', instrumentType: InstrumentType.Stock, sector: '金融与资源', weight: 15, basePrice: 6.42, baseChangePct: 0.47, turnoverScore: 42.6, turnoverLabel: '42.6亿', baseRsi: 52.1, baseMaDev: 0.85 },
+      { id: 'gotdx:stock:1:600036', symbol: '600036', name: '招商银行', shortName: '招商银行', source: 'gotdx', exchange: 'SH', instrumentType: InstrumentType.Stock, sector: '金融与资源', weight: 12, basePrice: 39.65, baseChangePct: 0.76, turnoverScore: 49.3, turnoverLabel: '49.3亿', baseRsi: 53.4, baseMaDev: 1.28 },
+      { id: 'gotdx:stock:1:601318', symbol: '601318', name: '中国平安', shortName: '中国平安', source: 'gotdx', exchange: 'SH', instrumentType: InstrumentType.Stock, sector: '金融与资源', weight: 11, basePrice: 54.18, baseChangePct: -0.64, turnoverScore: 58.7, turnoverLabel: '58.7亿', baseRsi: 37.9, baseMaDev: -1.62 },
+      { id: 'gotdx:stock:1:600900', symbol: '600900', name: '长江电力', shortName: '长江电力', source: 'gotdx', exchange: 'SH', instrumentType: InstrumentType.Stock, sector: '金融与资源', weight: 9, basePrice: 28.9, baseChangePct: -0.28, turnoverScore: 26.4, turnoverLabel: '26.4亿', baseRsi: 49.2, baseMaDev: -0.35 },
+      { id: 'gotdx:stock:1:601899', symbol: '601899', name: '紫金矿业', shortName: '紫金矿业', source: 'gotdx', exchange: 'SH', instrumentType: InstrumentType.Stock, sector: '金融与资源', weight: 8, basePrice: 17.65, baseChangePct: 2.15, turnoverScore: 51.8, turnoverLabel: '51.8亿', baseRsi: 60.8, baseMaDev: 3.12 },
+      { id: 'gotdx:stock:0:300059', symbol: '300059', name: '东方财富', shortName: '东方财富', source: 'gotdx', exchange: 'SZ', instrumentType: InstrumentType.Stock, sector: '金融与资源', weight: 7, basePrice: 26.4, baseChangePct: -2.42, turnoverScore: 146.0, turnoverLabel: '146.0亿', baseRsi: 36.5, baseMaDev: -2.84 },
     ],
     crypto: [
-      { id: 'binance:crypto:SPOT:BTCUSDT', symbol: 'BTCUSDT', name: 'Bitcoin / USDT', shortName: 'Bitcoin', source: 'binance', exchange: 'BINANCE', instrumentType: InstrumentType.Crypto, sector: '核心价值存储', weight: 24, basePrice: 98420.0, baseChangePct: 2.46, turnoverScore: 342.0, turnoverLabel: '$34.2亿', baseRsi: 64.5, baseMaDev: 4.62 },
-      { id: 'binance:crypto:SPOT:ETHUSDT', symbol: 'ETHUSDT', name: 'Ethereum / USDT', shortName: 'Ethereum', source: 'binance', exchange: 'BINANCE', instrumentType: InstrumentType.Crypto, sector: '智能合约公链', weight: 16, basePrice: 3685.0, baseChangePct: 3.18, turnoverScore: 198.4, turnoverLabel: '$19.8亿', baseRsi: 67.1, baseMaDev: 5.45 },
-      { id: 'binance:crypto:SPOT:SOLUSDT', symbol: 'SOLUSDT', name: 'Solana / USDT', shortName: 'Solana', source: 'binance', exchange: 'BINANCE', instrumentType: InstrumentType.Crypto, sector: '智能合约公链', weight: 12, basePrice: 236.4, baseChangePct: 4.52, turnoverScore: 146.2, turnoverLabel: '$14.6亿', baseRsi: 71.3, baseMaDev: 7.85 },
-      { id: 'binance:crypto:SPOT:BNBUSDT', symbol: 'BNBUSDT', name: 'BNB / USDT', shortName: 'BNB', source: 'binance', exchange: 'BINANCE', instrumentType: InstrumentType.Crypto, sector: '智能合约公链', weight: 9, basePrice: 658.2, baseChangePct: 0.94, turnoverScore: 52.8, turnoverLabel: '$5.28亿', baseRsi: 55.2, baseMaDev: 1.92 },
-      { id: 'binance:crypto:SPOT:SUIUSDT', symbol: 'SUIUSDT', name: 'Sui / USDT', shortName: 'Sui', source: 'binance', exchange: 'BINANCE', instrumentType: InstrumentType.Crypto, sector: '高性能新公链', weight: 6, basePrice: 3.84, baseChangePct: 5.64, turnoverScore: 68.5, turnoverLabel: '$6.85亿', baseRsi: 73.6, baseMaDev: 9.12 },
-      { id: 'binance:crypto:SPOT:AVAXUSDT', symbol: 'AVAXUSDT', name: 'Avalanche / USDT', shortName: 'Avalanche', source: 'binance', exchange: 'BINANCE', instrumentType: InstrumentType.Crypto, sector: '高性能新公链', weight: 5, basePrice: 42.6, baseChangePct: -1.85, turnoverScore: 31.4, turnoverLabel: '$3.14亿', baseRsi: 36.8, baseMaDev: -2.94 },
-      { id: 'binance:crypto:SPOT:AAVEUSDT', symbol: 'AAVEUSDT', name: 'Aave / USDT', shortName: 'Aave', source: 'binance', exchange: 'BINANCE', instrumentType: InstrumentType.Crypto, sector: 'DeFi 龙头', weight: 5, basePrice: 284.5, baseChangePct: 2.92, turnoverScore: 26.9, turnoverLabel: '$2.69亿', baseRsi: 63.2, baseMaDev: 4.38 },
-      { id: 'binance:crypto:SPOT:UNIUSDT', symbol: 'UNIUSDT', name: 'Uniswap / USDT', shortName: 'Uniswap', source: 'binance', exchange: 'BINANCE', instrumentType: InstrumentType.Crypto, sector: 'DeFi 龙头', weight: 5, basePrice: 13.42, baseChangePct: -2.14, turnoverScore: 22.1, turnoverLabel: '$2.21亿', baseRsi: 33.9, baseMaDev: -3.76 },
+      { id: 'binance:crypto:SPOT:BTCUSDT', symbol: 'BTCUSDT', name: 'Bitcoin / USDT', shortName: 'BTC', source: 'binance', exchange: 'BINANCE', instrumentType: InstrumentType.Crypto, sector: '价值存储与支付', weight: 38, basePrice: 98420.0, baseChangePct: 2.46, turnoverScore: 342.0, turnoverLabel: '$34.2亿', baseRsi: 64.5, baseMaDev: 4.62 },
+      { id: 'binance:crypto:SPOT:XRPUSDT', symbol: 'XRPUSDT', name: 'XRP / USDT', shortName: 'XRP', source: 'binance', exchange: 'BINANCE', instrumentType: InstrumentType.Crypto, sector: '价值存储与支付', weight: 11, basePrice: 2.38, baseChangePct: 3.84, turnoverScore: 118.0, turnoverLabel: '$11.8亿', baseRsi: 68.4, baseMaDev: 6.12 },
+      { id: 'binance:crypto:SPOT:DOGEUSDT', symbol: 'DOGEUSDT', name: 'Dogecoin / USDT', shortName: 'DOGE', source: 'binance', exchange: 'BINANCE', instrumentType: InstrumentType.Crypto, sector: '价值存储与支付', weight: 8, basePrice: 0.412, baseChangePct: -1.62, turnoverScore: 84.5, turnoverLabel: '$8.45亿', baseRsi: 43.2, baseMaDev: -1.85 },
+      { id: 'binance:crypto:SPOT:ETHUSDT', symbol: 'ETHUSDT', name: 'Ethereum / USDT', shortName: 'ETH', source: 'binance', exchange: 'BINANCE', instrumentType: InstrumentType.Crypto, sector: '智能合约公链', weight: 22, basePrice: 3685.0, baseChangePct: 3.18, turnoverScore: 198.4, turnoverLabel: '$19.8亿', baseRsi: 67.1, baseMaDev: 5.45 },
+      { id: 'binance:crypto:SPOT:SOLUSDT', symbol: 'SOLUSDT', name: 'Solana / USDT', shortName: 'SOL', source: 'binance', exchange: 'BINANCE', instrumentType: InstrumentType.Crypto, sector: '智能合约公链', weight: 14, basePrice: 236.4, baseChangePct: 4.52, turnoverScore: 146.2, turnoverLabel: '$14.6亿', baseRsi: 71.3, baseMaDev: 7.85 },
+      { id: 'binance:crypto:SPOT:BNBUSDT', symbol: 'BNBUSDT', name: 'BNB / USDT', shortName: 'BNB', source: 'binance', exchange: 'BINANCE', instrumentType: InstrumentType.Crypto, sector: '智能合约公链', weight: 11, basePrice: 658.2, baseChangePct: 0.94, turnoverScore: 52.8, turnoverLabel: '$5.28亿', baseRsi: 55.2, baseMaDev: 1.92 },
+      { id: 'binance:crypto:SPOT:ADAUSDT', symbol: 'ADAUSDT', name: 'Cardano / USDT', shortName: 'ADA', source: 'binance', exchange: 'BINANCE', instrumentType: InstrumentType.Crypto, sector: '智能合约公链', weight: 6, basePrice: 1.08, baseChangePct: -0.84, turnoverScore: 39.2, turnoverLabel: '$3.92亿', baseRsi: 46.5, baseMaDev: -0.92 },
+      { id: 'binance:crypto:SPOT:SUIUSDT', symbol: 'SUIUSDT', name: 'Sui / USDT', shortName: 'SUI', source: 'binance', exchange: 'BINANCE', instrumentType: InstrumentType.Crypto, sector: '高性能新生态', weight: 7, basePrice: 3.84, baseChangePct: 5.64, turnoverScore: 68.5, turnoverLabel: '$6.85亿', baseRsi: 73.6, baseMaDev: 9.12 },
+      { id: 'binance:crypto:SPOT:AVAXUSDT', symbol: 'AVAXUSDT', name: 'Avalanche / USDT', shortName: 'AVAX', source: 'binance', exchange: 'BINANCE', instrumentType: InstrumentType.Crypto, sector: '高性能新生态', weight: 6, basePrice: 42.6, baseChangePct: -2.18, turnoverScore: 31.4, turnoverLabel: '$3.14亿', baseRsi: 36.8, baseMaDev: -2.94 },
+      { id: 'binance:crypto:SPOT:LINKUSDT', symbol: 'LINKUSDT', name: 'Chainlink / USDT', shortName: 'LINK', source: 'binance', exchange: 'BINANCE', instrumentType: InstrumentType.Crypto, sector: 'DeFi 与预言机', weight: 7, basePrice: 24.6, baseChangePct: 2.95, turnoverScore: 44.2, turnoverLabel: '$4.42亿', baseRsi: 64.1, baseMaDev: 4.75 },
+      { id: 'binance:crypto:SPOT:AAVEUSDT', symbol: 'AAVEUSDT', name: 'Aave / USDT', shortName: 'AAVE', source: 'binance', exchange: 'BINANCE', instrumentType: InstrumentType.Crypto, sector: 'DeFi 与预言机', weight: 5, basePrice: 284.5, baseChangePct: 1.82, turnoverScore: 26.9, turnoverLabel: '$2.69亿', baseRsi: 61.2, baseMaDev: 3.38 },
+      { id: 'binance:crypto:SPOT:UNIUSDT', symbol: 'UNIUSDT', name: 'Uniswap / USDT', shortName: 'UNI', source: 'binance', exchange: 'BINANCE', instrumentType: InstrumentType.Crypto, sector: 'DeFi 与预言机', weight: 5, basePrice: 13.42, baseChangePct: -2.64, turnoverScore: 22.1, turnoverLabel: '$2.21亿', baseRsi: 33.9, baseMaDev: -3.76 },
     ],
     us: [
-      { id: 'tradingview:stock:NASDAQ:NVDA', symbol: 'NVDA', name: 'NVIDIA Corp.', shortName: 'NVIDIA', source: 'tradingview', exchange: 'NASDAQ', instrumentType: InstrumentType.Stock, sector: 'AI 算力芯片', weight: 22, basePrice: 142.8, baseChangePct: 3.12, turnoverScore: 386.0, turnoverLabel: '$386亿', baseRsi: 65.8, baseMaDev: 5.24 },
-      { id: 'tradingview:stock:NASDAQ:AMD', symbol: 'AMD', name: 'Adv. Micro Devices', shortName: 'AMD', source: 'tradingview', exchange: 'NASDAQ', instrumentType: InstrumentType.Stock, sector: 'AI 算力芯片', weight: 8, basePrice: 138.4, baseChangePct: -1.74, turnoverScore: 92.4, turnoverLabel: '$92.4亿', baseRsi: 35.4, baseMaDev: -3.48 },
-      { id: 'tradingview:stock:NASDAQ:AVGO', symbol: 'AVGO', name: 'Broadcom Inc.', shortName: 'Broadcom', source: 'tradingview', exchange: 'NASDAQ', instrumentType: InstrumentType.Stock, sector: 'AI 算力芯片', weight: 11, basePrice: 179.6, baseChangePct: 2.08, turnoverScore: 76.5, turnoverLabel: '$76.5亿', baseRsi: 60.4, baseMaDev: 3.65 },
-      { id: 'tradingview:stock:NASDAQ:MSFT', symbol: 'MSFT', name: 'Microsoft Corp.', shortName: 'Microsoft', source: 'tradingview', exchange: 'NASDAQ', instrumentType: InstrumentType.Stock, sector: '云与大模型', weight: 19, basePrice: 438.5, baseChangePct: 1.18, turnoverScore: 164.2, turnoverLabel: '$164亿', baseRsi: 57.6, baseMaDev: 2.14 },
-      { id: 'tradingview:stock:NASDAQ:GOOGL', symbol: 'GOOGL', name: 'Alphabet Inc.', shortName: 'Alphabet', source: 'tradingview', exchange: 'NASDAQ', instrumentType: InstrumentType.Stock, sector: '云与大模型', weight: 14, basePrice: 182.9, baseChangePct: 1.94, turnoverScore: 118.0, turnoverLabel: '$118亿', baseRsi: 62.1, baseMaDev: 3.92 },
-      { id: 'tradingview:stock:NASDAQ:META', symbol: 'META', name: 'Meta Platforms', shortName: 'Meta', source: 'tradingview', exchange: 'NASDAQ', instrumentType: InstrumentType.Stock, sector: '云与大模型', weight: 12, basePrice: 612.4, baseChangePct: 2.45, turnoverScore: 129.5, turnoverLabel: '$129亿', baseRsi: 64.9, baseMaDev: 4.86 },
-      { id: 'tradingview:stock:NASDAQ:AAPL', symbol: 'AAPL', name: 'Apple Inc.', shortName: 'Apple', source: 'tradingview', exchange: 'NASDAQ', instrumentType: InstrumentType.Stock, sector: '智能终端生态', weight: 20, basePrice: 241.2, baseChangePct: 0.64, turnoverScore: 142.8, turnoverLabel: '$142亿', baseRsi: 54.2, baseMaDev: 1.48 },
-      { id: 'tradingview:stock:NASDAQ:TSLA', symbol: 'TSLA', name: 'Tesla Inc.', shortName: 'Tesla', source: 'tradingview', exchange: 'NASDAQ', instrumentType: InstrumentType.Stock, sector: '智能终端生态', weight: 11, basePrice: 356.0, baseChangePct: -1.26, turnoverScore: 248.0, turnoverLabel: '$248亿', baseRsi: 38.6, baseMaDev: -1.94 },
+      { id: 'tradingview:stock:NASDAQ:NVDA', symbol: 'NVDA', name: 'NVIDIA Corp.', shortName: 'NVDA', source: 'tradingview', exchange: 'NASDAQ', instrumentType: InstrumentType.Stock, sector: '半导体算力', weight: 34, basePrice: 142.8, baseChangePct: 3.24, turnoverScore: 386.0, turnoverLabel: '$386亿', baseRsi: 65.8, baseMaDev: 5.24 },
+      { id: 'tradingview:stock:NASDAQ:AVGO', symbol: 'AVGO', name: 'Broadcom Inc.', shortName: 'AVGO', source: 'tradingview', exchange: 'NASDAQ', instrumentType: InstrumentType.Stock, sector: '半导体算力', weight: 11, basePrice: 179.6, baseChangePct: 2.08, turnoverScore: 76.5, turnoverLabel: '$76.5亿', baseRsi: 60.4, baseMaDev: 3.65 },
+      { id: 'tradingview:stock:NYSE:TSM', symbol: 'TSM', name: 'TSMC ADR', shortName: 'TSM', source: 'tradingview', exchange: 'NYSE', instrumentType: InstrumentType.Stock, sector: '半导体算力', weight: 10, basePrice: 198.4, baseChangePct: 1.72, turnoverScore: 68.2, turnoverLabel: '$68.2亿', baseRsi: 59.8, baseMaDev: 3.12 },
+      { id: 'tradingview:stock:NASDAQ:AMD', symbol: 'AMD', name: 'Adv. Micro Devices', shortName: 'AMD', source: 'tradingview', exchange: 'NASDAQ', instrumentType: InstrumentType.Stock, sector: '半导体算力', weight: 6, basePrice: 138.4, baseChangePct: -2.14, turnoverScore: 92.4, turnoverLabel: '$92.4亿', baseRsi: 35.4, baseMaDev: -3.48 },
+      { id: 'tradingview:stock:NASDAQ:QCOM', symbol: 'QCOM', name: 'Qualcomm Inc.', shortName: 'QCOM', source: 'tradingview', exchange: 'NASDAQ', instrumentType: InstrumentType.Stock, sector: '半导体算力', weight: 5, basePrice: 162.5, baseChangePct: 0.85, turnoverScore: 34.1, turnoverLabel: '$34.1亿', baseRsi: 53.2, baseMaDev: 1.15 },
+      { id: 'tradingview:stock:NASDAQ:MU', symbol: 'MU', name: 'Micron Tech.', shortName: 'MU', source: 'tradingview', exchange: 'NASDAQ', instrumentType: InstrumentType.Stock, sector: '半导体算力', weight: 4, basePrice: 104.2, baseChangePct: -3.18, turnoverScore: 41.8, turnoverLabel: '$41.8亿', baseRsi: 33.8, baseMaDev: -4.22 },
+      { id: 'tradingview:stock:NASDAQ:MSFT', symbol: 'MSFT', name: 'Microsoft Corp.', shortName: 'MSFT', source: 'tradingview', exchange: 'NASDAQ', instrumentType: InstrumentType.Stock, sector: '云与 AI 软件', weight: 31, basePrice: 438.5, baseChangePct: 1.24, turnoverScore: 164.2, turnoverLabel: '$164亿', baseRsi: 57.6, baseMaDev: 2.14 },
+      { id: 'tradingview:stock:NASDAQ:GOOGL', symbol: 'GOOGL', name: 'Alphabet Inc.', shortName: 'GOOGL', source: 'tradingview', exchange: 'NASDAQ', instrumentType: InstrumentType.Stock, sector: '云与 AI 软件', weight: 22, basePrice: 182.9, baseChangePct: 1.96, turnoverScore: 118.0, turnoverLabel: '$118亿', baseRsi: 62.1, baseMaDev: 3.92 },
+      { id: 'tradingview:stock:NASDAQ:META', symbol: 'META', name: 'Meta Platforms', shortName: 'META', source: 'tradingview', exchange: 'NASDAQ', instrumentType: InstrumentType.Stock, sector: '云与 AI 软件', weight: 16, basePrice: 612.4, baseChangePct: 2.68, turnoverScore: 129.5, turnoverLabel: '$129亿', baseRsi: 64.9, baseMaDev: 4.86 },
+      { id: 'tradingview:stock:NASDAQ:NFLX', symbol: 'NFLX', name: 'Netflix Inc.', shortName: 'NFLX', source: 'tradingview', exchange: 'NASDAQ', instrumentType: InstrumentType.Stock, sector: '云与 AI 软件', weight: 7, basePrice: 892.0, baseChangePct: -0.45, turnoverScore: 46.2, turnoverLabel: '$46.2亿', baseRsi: 49.6, baseMaDev: 0.42 },
+      { id: 'tradingview:stock:NASDAQ:AAPL', symbol: 'AAPL', name: 'Apple Inc.', shortName: 'AAPL', source: 'tradingview', exchange: 'NASDAQ', instrumentType: InstrumentType.Stock, sector: '终端与电商消费', weight: 33, basePrice: 241.2, baseChangePct: 0.68, turnoverScore: 142.8, turnoverLabel: '$142亿', baseRsi: 54.2, baseMaDev: 1.48 },
+      { id: 'tradingview:stock:NASDAQ:AMZN', symbol: 'AMZN', name: 'Amazon.com Inc.', shortName: 'AMZN', source: 'tradingview', exchange: 'NASDAQ', instrumentType: InstrumentType.Stock, sector: '终端与电商消费', weight: 21, basePrice: 218.6, baseChangePct: 2.15, turnoverScore: 136.4, turnoverLabel: '$136亿', baseRsi: 63.2, baseMaDev: 4.18 },
+      { id: 'tradingview:stock:NASDAQ:TSLA', symbol: 'TSLA', name: 'Tesla Inc.', shortName: 'TSLA', source: 'tradingview', exchange: 'NASDAQ', instrumentType: InstrumentType.Stock, sector: '终端与电商消费', weight: 12, basePrice: 356.0, baseChangePct: -1.86, turnoverScore: 248.0, turnoverLabel: '$248亿', baseRsi: 38.6, baseMaDev: -1.94 },
+      { id: 'tradingview:stock:NYSE:LLY', symbol: 'LLY', name: 'Eli Lilly & Co.', shortName: 'LLY', source: 'tradingview', exchange: 'NYSE', instrumentType: InstrumentType.Stock, sector: '金融与医疗巨头', weight: 10, basePrice: 814.0, baseChangePct: -1.12, turnoverScore: 52.0, turnoverLabel: '$52.0亿', baseRsi: 42.5, baseMaDev: -1.45 },
+      { id: 'tradingview:stock:NYSE:JPM', symbol: 'JPM', name: 'JPMorgan Chase', shortName: 'JPM', source: 'tradingview', exchange: 'NYSE', instrumentType: InstrumentType.Stock, sector: '金融与医疗巨头', weight: 9, basePrice: 244.5, baseChangePct: 1.42, turnoverScore: 48.6, turnoverLabel: '$48.6亿', baseRsi: 58.1, baseMaDev: 2.25 },
+      { id: 'tradingview:stock:NYSE:V', symbol: 'V', name: 'Visa Inc.', shortName: 'V', source: 'tradingview', exchange: 'NYSE', instrumentType: InstrumentType.Stock, sector: '金融与医疗巨头', weight: 8, basePrice: 312.8, baseChangePct: 0.12, turnoverScore: 31.4, turnoverLabel: '$31.4亿', baseRsi: 51.0, baseMaDev: 0.65 },
     ],
   }
 
@@ -380,7 +447,7 @@
     'select-symbol': [item: SearchableSymbol]
   }>()
 
-  const drawerHeight = ref(252)
+  const drawerHeight = ref(264)
   const activePool = ref<PoolId>('cn')
   const activeView = ref<'table' | 'heatmap'>('table')
   const activeFactor = ref<FactorPresetId>('all')
@@ -388,6 +455,10 @@
   const sortKey = ref<SortKey>('changePct')
   const sortAsc = ref(false)
   const hydrating = ref(false)
+
+  const heatmapHostRef = shallowRef<HTMLDivElement | null>(null)
+  const stageSize = reactive({ width: 1280, height: 256 })
+  let resizeObserver: ResizeObserver | null = null
 
   const liveOverrides = reactive<
     Record<
@@ -402,6 +473,37 @@
       }
     >
   >({})
+
+  function measureStage(): void {
+    const el = heatmapHostRef.value
+    if (!el) return
+    const rect = el.getBoundingClientRect()
+    if (rect.width > 40 && rect.height > 40) {
+      stageSize.width = Math.round(rect.width)
+      stageSize.height = Math.round(rect.height)
+    }
+  }
+
+  watch(heatmapHostRef, (el) => {
+    resizeObserver?.disconnect()
+    resizeObserver = null
+    if (!el || typeof ResizeObserver === 'undefined') return
+    measureStage()
+    resizeObserver = new ResizeObserver(() => {
+      measureStage()
+    })
+    resizeObserver.observe(el)
+  })
+
+  function switchView(next: 'table' | 'heatmap'): void {
+    activeView.value = next
+    if (next === 'heatmap' && drawerHeight.value < 296) {
+      drawerHeight.value = 296
+    }
+    void nextTick(() => {
+      measureStage()
+    })
+  }
 
   function toLogoInput(row: SeedInstrument): SymbolLogoInput {
     return {
@@ -545,26 +647,101 @@
     return list.slice().sort((a, b) => (a[key] - b[key]) * dir)
   })
 
-  const sectorGroups = computed(() => {
-    const map = new Map<string, ScreenerRow[]>()
-    for (const row of poolRows.value) {
-      const existing = map.get(row.sector)
-      if (existing) existing.push(row)
-      else map.set(row.sector, [row])
+  function classifyLod(w: number, h: number): CellLod {
+    if (w >= 118 && h >= 92) return 'xl'
+    if (w >= 72 && h >= 58) return 'lg'
+    if (w >= 46 && h >= 34) return 'md'
+    if (w >= 28 && h >= 18) return 'sm'
+    return 'dot'
+  }
+
+  const treemapLayout = computed(() => {
+    const q = keyword.value.trim().toLowerCase()
+    const visible = q
+      ? poolRows.value.filter((row) =>
+          `${row.symbol} ${row.name} ${row.sector}`.toLowerCase().includes(q),
+        )
+      : poolRows.value
+
+    if (visible.length === 0) {
+      return { sectors: [], leaves: [] }
     }
-    return [...map.entries()].map(([sector, items]) => {
-      const totalWeight = items.reduce((sum, item) => sum + item.weight, 0)
-      const weightedChg =
-        totalWeight > 0
-          ? items.reduce((sum, item) => sum + item.changePct * item.weight, 0) / totalWeight
-          : 0
-      return {
-        sector,
-        items,
-        totalWeight,
-        avgChangePct: weightedChg,
-      }
+
+    const sectorMap = new Map<string, ScreenerRow[]>()
+    for (const row of visible) {
+      const bucket = sectorMap.get(row.sector)
+      if (bucket) bucket.push(row)
+      else sectorMap.set(row.sector, [row])
+    }
+
+    const treeData: TreemapTreeDatum = {
+      kind: 'root',
+      name: 'market',
+      children: [...sectorMap.entries()].map(([sector, items]) => {
+        const totalW = items.reduce((s, r) => s + r.weight, 0)
+        const avgChg =
+          totalW > 0 ? items.reduce((s, r) => s + r.changePct * r.weight, 0) / totalW : 0
+        return {
+          kind: 'sector',
+          name: sector,
+          avgChangePct: avgChg,
+          children: items.map((row) => ({
+            kind: 'leaf',
+            name: row.shortName,
+            row,
+          })),
+        }
+      }),
+    }
+
+    const root = hierarchy<TreemapTreeDatum>(treeData)
+      .sum((d) => (d.kind === 'leaf' && d.row ? Math.max(1, d.row.weight) : 0))
+      .sort((a, b) => (b.value ?? 0) - (a.value ?? 0))
+
+    const layout = treemap<TreemapTreeDatum>()
+      .size([Math.max(320, stageSize.width), Math.max(160, stageSize.height)])
+      .tile(treemapSquarify.ratio(1.16))
+      .paddingOuter(3)
+      .paddingTop((node) => (node.depth === 1 ? 19 : 0))
+      .paddingInner((node) => (node.depth === 0 ? 4 : 2))
+      .round(true)
+
+    const computedRoot = layout(root)
+
+    const sectors = (computedRoot.children ?? []).map((secNode) => ({
+      sector: secNode.data.name,
+      avgChangePct: secNode.data.avgChangePct ?? 0,
+      x: secNode.x0,
+      y: secNode.y0,
+      w: Math.max(0, secNode.x1 - secNode.x0),
+    }))
+
+    const leaves = computedRoot.leaves().flatMap((leafNode) => {
+      const row = leafNode.data.row
+      if (!row) return []
+      const w = Math.max(0, leafNode.x1 - leafNode.x0)
+      const h = Math.max(0, leafNode.y1 - leafNode.y0)
+      if (w < 8 || h < 8) return []
+      const lod = classifyLod(w, h)
+      return [
+        {
+          row,
+          x: leafNode.x0,
+          y: leafNode.y0,
+          w,
+          h,
+          lod,
+          displayTitle:
+            activePool.value === 'cn'
+              ? row.shortName
+              : lod === 'xl' && row.name.length <= 14
+                ? row.shortName
+                : row.shortName,
+        },
+      ]
     })
+
+    return { sectors, leaves }
   })
 
   function toggleSort(key: SortKey): void {
@@ -636,19 +813,22 @@
     return ''
   }
 
-  function heatmapTileClass(chg: number): string {
-    if (chg >= 2.2) return 'is-strong-up'
-    if (chg > 0) return 'is-mild-up'
-    if (chg <= -1.5) return 'is-strong-down'
-    return 'is-mild-down'
+  function heatmapBandClass(chg: number): string {
+    if (chg >= 2.8) return 'is-up-3'
+    if (chg >= 1.4) return 'is-up-2'
+    if (chg >= 0.2) return 'is-up-1'
+    if (chg <= -2.8) return 'is-down-3'
+    if (chg <= -1.4) return 'is-down-2'
+    if (chg <= -0.2) return 'is-down-1'
+    return 'is-flat'
   }
 
   let startY = 0
-  let startH = 252
+  let startH = 264
 
   function onPointerMove(e: PointerEvent): void {
     const delta = startY - e.clientY
-    drawerHeight.value = Math.max(180, Math.min(440, startH + delta))
+    drawerHeight.value = Math.max(196, Math.min(480, startH + delta))
   }
 
   function stopResize(): void {
@@ -665,6 +845,8 @@
 
   onBeforeUnmount(() => {
     stopResize()
+    resizeObserver?.disconnect()
+    resizeObserver = null
   })
 </script>
 
@@ -821,6 +1003,28 @@
     flex: 0 0 auto;
   }
 
+  /* ── TradingView 七阶涨跌色阶图例条 ── */
+  .treemap-legend {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--klc-space-2, 2px);
+    padding: 0 var(--klc-space-4, 4px);
+    flex: 0 0 auto;
+  }
+
+  .treemap-legend__label {
+    color: var(--klc-color-ui-muted);
+    font-size: var(--klc-text-label-12-font-size, 11px);
+    font-variant-numeric: tabular-nums;
+    padding: 0 var(--klc-space-2, 2px);
+  }
+
+  .treemap-legend__swatch {
+    width: 14px;
+    height: 10px;
+    border-radius: var(--klc-radius-xs, 2px);
+  }
+
   .market-screener__actions {
     margin-left: auto;
     display: flex;
@@ -966,116 +1170,122 @@
     padding: var(--klc-space-16, 16px);
   }
 
-  .market-screener__heatmap {
+  /* ── d3-hierarchy 二维正交矩形树图舞台 ── */
+  .treemap-stage {
+    position: relative;
     flex: 1;
     min-height: 0;
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--klc-space-6, 6px);
-    padding: var(--klc-space-8, 8px);
-    overflow: auto;
+    background: var(--klc-color-chart-background, var(--klc-color-ui-background));
+    overflow: hidden;
+    user-select: none;
   }
 
-  .heatmap-sector {
-    flex: 1 1 220px;
-    min-width: 196px;
-    display: flex;
-    flex-direction: column;
-    gap: var(--klc-space-4, 4px);
-    padding: var(--klc-space-6, 6px);
-    border: 1px solid var(--klc-color-border-light);
-    border-radius: var(--klc-radius-sm, 4px);
-    background: var(--klc-color-ui-surround-background);
-  }
-
-  .heatmap-sector__title {
+  .treemap-sector-head {
+    position: absolute;
+    top: 0;
+    left: 0;
+    height: 18px;
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    gap: var(--klc-space-6, 6px);
+    padding: 0 var(--klc-space-4, 4px);
     color: var(--klc-color-ui-muted);
     font-size: var(--klc-text-label-12-font-size, 11px);
+    line-height: 18px;
+    pointer-events: none;
+    overflow: hidden;
+    white-space: nowrap;
+    box-sizing: border-box;
+  }
+
+  .treemap-sector-head__name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .treemap-sector-head__chg {
     font-variant-numeric: tabular-nums;
   }
 
-  .heatmap-sector__avg {
-    font-variant-numeric: tabular-nums;
-  }
-
-  .heatmap-sector__tiles {
-    flex: 1;
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--klc-space-4, 4px);
-    min-height: 112px;
-  }
-
-  .heatmap-tile {
-    flex: 1 1 88px;
-    min-width: 84px;
+  .treemap-cell {
+    position: absolute;
+    top: 0;
+    left: 0;
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
-    align-items: stretch;
-    gap: var(--klc-space-6, 6px);
-    padding: var(--klc-space-8, 8px);
-    border: 1px solid var(--klc-color-border-light);
-    border-radius: var(--klc-radius-sm, 4px);
-    color: var(--klc-color-ui-text);
+    align-items: center;
+    justify-content: center;
+    gap: var(--klc-space-2, 2px);
+    padding: var(--klc-space-4, 4px);
+    border: 0;
+    border-radius: var(--klc-radius-xs, 2px);
+    color: var(--klc-color-crosshair-label-text, var(--klc-color-ui-text));
     font: inherit;
-    text-align: left;
+    text-align: center;
     cursor: pointer;
+    overflow: hidden;
+    box-sizing: border-box;
     font-variant-numeric: tabular-nums;
   }
 
-  .heatmap-tile__head {
-    display: flex;
-    align-items: center;
-    gap: var(--klc-space-6, 6px);
-    min-width: 0;
+  .treemap-cell:hover,
+  .treemap-cell:focus-visible {
+    box-shadow: inset 0 0 0 1.5px var(--klc-color-crosshair-label-text, var(--klc-color-ui-text));
+    outline: none;
+    z-index: var(--klc-z-index-sticky);
   }
 
-  .heatmap-tile__symbol {
-    font-size: var(--klc-text-12-font-size, 12px);
+  .treemap-cell__avatar {
+    margin-bottom: var(--klc-space-2, 2px);
+  }
+
+  .treemap-cell__label {
+    max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    font-size: var(--klc-text-12-font-size, 12px);
+    line-height: 15px;
   }
 
-  .heatmap-tile__foot {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: var(--klc-space-4, 4px);
-  }
-
-  .heatmap-tile__chg {
-    font-size: var(--klc-text-13-font-size, 13px);
-  }
-
-  .heatmap-tile__code {
-    color: var(--klc-color-ui-muted);
-    font-family: var(--klc-font-family-mono);
+  .treemap-cell__chg {
     font-size: var(--klc-text-label-12-font-size, 11px);
-    opacity: 0.82;
+    line-height: 14px;
+    opacity: 0.95;
   }
 
-  .heatmap-tile.is-strong-up {
-    border-color: color-mix(in srgb, var(--klc-color-candle-up-body, var(--klc-color-ui-accent)) 48%, var(--klc-color-border-light));
-    background: color-mix(in srgb, var(--klc-color-candle-up-body, var(--klc-color-ui-accent)) 28%, var(--klc-color-ui-background));
+  .treemap-cell__sub {
+    font-size: var(--klc-text-label-12-font-size, 11px);
+    line-height: 13px;
+    opacity: 0.76;
   }
 
-  .heatmap-tile.is-mild-up {
-    border-color: color-mix(in srgb, var(--klc-color-candle-up-body, var(--klc-color-ui-accent)) 32%, var(--klc-color-border-light));
-    background: color-mix(in srgb, var(--klc-color-candle-up-body, var(--klc-color-ui-accent)) 15%, var(--klc-color-ui-background));
+  /* TradingView 七阶连续涨跌热力色阶（兼容图例方块与矩形色块） */
+  .is-up-3 {
+    background: color-mix(in srgb, var(--klc-color-candle-up-body) 88%, var(--klc-color-chart-background));
   }
 
-  .heatmap-tile.is-strong-down {
-    border-color: color-mix(in srgb, var(--klc-color-candle-down-body, var(--klc-color-ui-danger-text)) 48%, var(--klc-color-border-light));
-    background: color-mix(in srgb, var(--klc-color-candle-down-body, var(--klc-color-ui-danger-text)) 28%, var(--klc-color-ui-background));
+  .is-up-2 {
+    background: color-mix(in srgb, var(--klc-color-candle-up-body) 64%, var(--klc-color-chart-background));
   }
 
-  .heatmap-tile.is-mild-down {
-    border-color: color-mix(in srgb, var(--klc-color-candle-down-body, var(--klc-color-ui-danger-text)) 32%, var(--klc-color-border-light));
-    background: color-mix(in srgb, var(--klc-color-candle-down-body, var(--klc-color-ui-danger-text)) 15%, var(--klc-color-ui-background));
+  .is-up-1 {
+    background: color-mix(in srgb, var(--klc-color-candle-up-body) 40%, var(--klc-color-chart-background));
+  }
+
+  .is-flat {
+    background: var(--klc-color-ui-hover);
+  }
+
+  .is-down-1 {
+    background: color-mix(in srgb, var(--klc-color-candle-down-body) 40%, var(--klc-color-chart-background));
+  }
+
+  .is-down-2 {
+    background: color-mix(in srgb, var(--klc-color-candle-down-body) 64%, var(--klc-color-chart-background));
+  }
+
+  .is-down-3 {
+    background: color-mix(in srgb, var(--klc-color-candle-down-body) 88%, var(--klc-color-chart-background));
   }
 </style>

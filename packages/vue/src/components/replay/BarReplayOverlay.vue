@@ -404,9 +404,8 @@
 
   .bar-replay-dock {
     position: absolute;
-    left: 50%;
+    right: var(--klc-space-16, 16px);
     top: var(--klc-space-8, 8px);
-    transform: translateX(-50%);
     display: inline-flex;
     align-items: center;
     gap: var(--klc-space-6, 6px);

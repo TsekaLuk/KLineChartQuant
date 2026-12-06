@@ -35,7 +35,12 @@
         </BaseButton>
       </div>
 
-      <BaseTabs v-model="activeView" :tabs="VIEW_TABS" aria-label="筛选器视图切换" />
+      <BaseTabs
+        v-model="activeView"
+        :tabs="VIEW_TABS"
+        panel-id="screener-view-panel"
+        aria-label="筛选器视图切换"
+      />
 
       <div v-if="activeView === 'table'" class="market-screener__filters" role="group" aria-label="多因子快捷条件">
         <BaseButton

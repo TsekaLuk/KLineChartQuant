@@ -1,8 +1,9 @@
 <!--
   同屏多图分屏副窗格（#429）：
   - 与主图共享同一个 MarketRuntime 连接池与行情缓存；
-  - 默认使用 canvas2d 渲染后端，确保 4 / 6 / 8 宫格并发挂载不耗尽浏览器 WebGL 上下文；
-  - 支持独立切换周期、Electric Blue 焦点框、Alt+Enter 单格最大化，以及跨格时间戳十字光标与可视区间同步。
+  - 默认使用 canvas 渲染后端，确保 4 / 6 / 8 宫格并发挂载不耗尽浏览器 WebGL 上下文；
+  - 挂载完整绘图区 + 价格轴 + 时间轴骨架并绑定手势输入（平移 / 滚轮缩放 / 十字光标）；
+  - 支持独立切换周期、Electric Blue 焦点框、Alt+Enter 单格最大化，以及跨格时间戳十字线联动。
 -->
 <template>
   <section
@@ -49,6 +50,23 @@
     </header>
 
     <div ref="stageHostRef" class="secondary-chart-pane__stage">
+      <div ref="containerRef" class="secondary-chart-pane__container" tabindex="0">
+        <div class="secondary-chart-pane__scroll">
+          <div ref="canvasLayerRef" class="secondary-chart-pane__canvas-layer">
+            <canvas
+              ref="xAxisCanvasRef"
+              class="secondary-chart-pane__x-axis"
+              style="width: 100%; height: 22px"
+            />
+          </div>
+        </div>
+      </div>
+      <div
+        ref="rightAxisRef"
+        class="secondary-chart-pane__right-axis"
+        :style="{ width: `${rightAxisWidthPx}px` }"
+        aria-label="价格轴"
+      />
       <div
         v-if="syncedCrosshairX !== null"
         class="secondary-chart-pane__sync-line"
@@ -68,9 +86,11 @@
     type SymbolSpec,
   } from '@363045841yyt/klinechart-core'
   import { type ChartController, MAIN_PANE_ID } from '@363045841yyt/klinechart-core/controllers'
+  import { bindChartInput } from '@363045841yyt/klinechart-core/input'
   import type { KLinePeriod } from '@363045841yyt/klinechart-core/market-data'
   import BaseIconButton from '@vue-src/components/common/button/BaseIconButton.vue'
   import BaseTooltip from '@vue-src/components/common/overlay/BaseTooltip.vue'
+  import { useControllerSignal } from '@vue-src/composables/chart/useControllerSignal.js'
   import type { CrosshairTimestampBroadcast } from '@vue-src/features/multi-chart/multiChartGrid.js'
   import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
   import IconTablerMaximize from '~icons/tabler/maximize'
@@ -110,17 +130,30 @@
   }>()
 
   const stageHostRef = shallowRef<HTMLElement | null>(null)
+  const containerRef = shallowRef<HTMLDivElement | null>(null)
+  const canvasLayerRef = shallowRef<HTMLDivElement | null>(null)
+  const xAxisCanvasRef = shallowRef<HTMLCanvasElement | null>(null)
+  const rightAxisRef = shallowRef<HTMLDivElement | null>(null)
+
   const localController = shallowRef<ChartController | null>(null)
   const localSpec = shallowRef<SymbolSpec | null>(null)
   const localPeriod = ref<KLinePeriod>(props.defaultPeriod)
   const syncedCrosshairX = ref<number | null>(null)
   const syncedBarSummary = ref('')
 
+  const effectiveRightAxis = useControllerSignal(
+    localController,
+    (ctrl) => ctrl.rightAxisEffectiveWidth,
+    () => 68,
+  )
+  const rightAxisWidthPx = computed(() => Math.max(56, effectiveRightAxis.value))
+
   let frameGeometryCache: {
     centers: readonly number[]
     start: number
     bars: readonly KLineData[]
   } | null = null
+  let disposeInput: (() => void) | null = null
   const unsubs: Array<() => void> = []
   let disposed = false
 
@@ -195,17 +228,29 @@
   }
 
   onMounted(async () => {
-    const host = stageHostRef.value
-    if (!host) return
-    const initialPeriod = props.syncInterval && props.primarySpec?.period
-      ? (props.primarySpec.period as KLinePeriod)
-      : props.defaultPeriod
+    const stageHost = stageHostRef.value
+    const container = containerRef.value
+    const canvasLayer = canvasLayerRef.value
+    const xAxisCanvas = xAxisCanvasRef.value
+    const rightAxisLayer = rightAxisRef.value
+    if (!stageHost || !container || !canvasLayer || !xAxisCanvas || !rightAxisLayer) return
+
+    const initialPeriod =
+      props.syncInterval && props.primarySpec?.period
+        ? (props.primarySpec.period as KLinePeriod)
+        : props.defaultPeriod
     localPeriod.value = initialPeriod
     const initialSpec = buildTargetSpec(props.primarySpec, initialPeriod)
     localSpec.value = initialSpec
 
     const ctrl = await createChartController({
-      container: host,
+      container,
+      canvasLayer,
+      rightAxisLayer,
+      xAxisCanvas,
+      bottomAxisHeight: 22,
+      rightAxisWidth: 0,
+      priceLabelWidth: 56,
       runtime: props.runtime,
       theme: props.theme,
       layoutRestore: false,
@@ -221,6 +266,11 @@
       return
     }
     localController.value = ctrl
+    disposeInput = bindChartInput(ctrl, {
+      surface: container,
+      wheelTarget: stageHost,
+      axisTargets: [rightAxisLayer],
+    })
     emit('controller-ready', props.cellId, ctrl)
 
     ctrl.useRenderer({
@@ -301,6 +351,8 @@
 
   onBeforeUnmount(() => {
     disposed = true
+    disposeInput?.()
+    disposeInput = null
     for (const unsub of unsubs) unsub()
     unsubs.length = 0
     const ctrl = localController.value
@@ -318,7 +370,7 @@
     min-width: 0;
     min-height: 0;
     border: 1px solid var(--klc-color-border-light);
-    border-radius: var(--klc-radius-xs, 2px);
+    border-radius: var(--klc-radius-sm, 4px);
     background: var(--klc-color-ui-background);
     overflow: hidden;
     box-sizing: border-box;
@@ -409,10 +461,57 @@
 
   .secondary-chart-pane__stage {
     position: relative;
-    flex: 1;
+    flex: 1 1 auto;
+    display: flex;
+    align-items: stretch;
     min-width: 0;
     min-height: 0;
     overflow: hidden;
+  }
+
+  .secondary-chart-pane__container {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    user-select: none;
+    touch-action: none;
+    outline: none;
+  }
+
+  .secondary-chart-pane__container::-webkit-scrollbar {
+    display: none;
+  }
+
+  .secondary-chart-pane__scroll {
+    position: relative;
+    height: 100%;
+  }
+
+  .secondary-chart-pane__canvas-layer {
+    position: sticky;
+    left: 0;
+    top: 0;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  .secondary-chart-pane__x-axis {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    display: block;
+  }
+
+  .secondary-chart-pane__right-axis {
+    position: relative;
+    flex: 0 0 auto;
+    min-height: 0;
+    touch-action: none;
+    user-select: none;
   }
 
   .secondary-chart-pane__sync-line {

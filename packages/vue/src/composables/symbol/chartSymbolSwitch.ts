@@ -89,8 +89,8 @@ export function switchChartSymbol(
   controller: ChartController,
   item: InstrumentDescriptor,
   current: ChartSymbolSelection = readChartSymbolSelection(controller),
-): void {
+): Promise<void> {
   const selection = { ...current, ...resolveSelection(item, current) }
   controller.registerSymbols([toLegacySymbolInfo(item)])
-  controller.setPrimaryMarket(toSymbolSpec(item, selection))
+  return controller.setPrimaryMarket(toSymbolSpec(item, selection))
 }

@@ -117,7 +117,7 @@
           <BaseIconButton
             label="刷新行情快照"
             :disabled="hydrating"
-            @click="hydratePool(activePool)"
+            @click="hydratePool(activePool, true)"
           >
             <IconTablerRefresh aria-hidden="true" />
           </BaseIconButton>
@@ -128,7 +128,12 @@
       </div>
     </header>
 
-    <div v-if="activeView === 'table'" class="market-screener__body">
+    <div
+      v-if="activeView === 'table'"
+      class="market-screener__body"
+      @pointerenter="onBodyPointerEnter"
+      @pointerleave="onBodyPointerLeave"
+    >
       <table v-if="filteredRows.length > 0" class="screener-table">
         <thead>
           <tr>
@@ -173,9 +178,16 @@
             v-for="row in filteredRows"
             :key="row.id"
             class="screener-row"
+            :class="{
+              'is-selected': activeSymbol === row.symbol,
+              'is-switching': pendingSymbol === row.symbol,
+            }"
             tabindex="0"
             role="button"
+            :aria-busy="pendingSymbol === row.symbol || undefined"
             :aria-label="`切换图表至 ${row.name} (${row.symbol})`"
+            @pointerenter="schedulePrefetch(row)"
+            @focus="schedulePrefetch(row)"
             @click="selectRow(row)"
             @keydown.enter.prevent="selectRow(row)"
           >
@@ -183,7 +195,17 @@
               <div class="screener-ident">
                 <SymbolAvatar :symbol="toLogoInput(row)" size="sm" />
                 <span class="screener-ident__name">{{ row.shortName }}</span>
-                <span class="screener-ident__code">{{ row.symbol }}</span>
+                <span
+                  class="screener-ident__sub"
+                  :class="{ 'is-code': row.shortName !== row.symbol }"
+                >
+                  {{ row.shortName === row.symbol ? row.name : row.symbol }}
+                </span>
+                <IconTablerLoader2
+                  v-if="pendingSymbol === row.symbol"
+                  class="screener-ident__spinner"
+                  aria-hidden="true"
+                />
               </div>
             </td>
             <td class="screener-sector-cell">{{ row.sector }}</td>
@@ -250,7 +272,13 @@
           :key="cell.row.id"
           type="button"
           class="treemap-cell"
-          :class="heatmapBandClass(cell.row.changePct)"
+          :class="[
+            heatmapBandClass(cell.row.changePct),
+            {
+              'is-selected': activeSymbol === cell.row.symbol,
+              'is-switching': pendingSymbol === cell.row.symbol,
+            },
+          ]"
           :style="{
             transform: `translate(${cell.x}px, ${cell.y}px)`,
             width: `${cell.w}px`,
@@ -258,6 +286,8 @@
           }"
           :title="`${cell.row.shortName} (${cell.row.symbol}) · 最新 ${formatPrice(cell.row.price)} · ${cell.row.changePct >= 0 ? '+' : ''}${cell.row.changePct.toFixed(2)}% · 成交 ${cell.row.turnoverLabel}`"
           :aria-label="`${cell.row.shortName} (${cell.row.symbol}) ${cell.row.changePct >= 0 ? '+' : ''}${cell.row.changePct.toFixed(2)}%`"
+          @pointerenter="schedulePrefetch(cell.row)"
+          @focus="schedulePrefetch(cell.row)"
           @click="selectRow(cell.row)"
         >
           <SymbolAvatar
@@ -290,7 +320,10 @@
 <script setup lang="ts">
   import type { MarketRuntime } from '@363045841yyt/klinechart-core'
   import {
+    type InstrumentCapabilities,
     InstrumentType,
+    isKLineAdjustment,
+    isKLinePeriod,
     KLineAdjustment,
     KLinePeriod,
   } from '@363045841yyt/klinechart-core/market-data'
@@ -312,6 +345,7 @@
   import IconTablerChartTreemap from '~icons/tabler/chart-treemap'
   import IconTablerFlame from '~icons/tabler/flame'
   import IconTablerListDetails from '~icons/tabler/list-details'
+  import IconTablerLoader2 from '~icons/tabler/loader-2'
   import IconTablerMinus from '~icons/tabler/minus'
   import IconTablerRefresh from '~icons/tabler/refresh'
   import IconTablerTrendingDown from '~icons/tabler/trending-down'
@@ -367,7 +401,12 @@
     badgeUrl: string
   }> = [
     { id: 'cn', label: '沪深', ariaLabel: '沪深核心 (A 股)', badgeUrl: MARKET_BADGE_SVG_URLS.cn },
-    { id: 'crypto', label: '加密', ariaLabel: '加密主流 (Crypto)', badgeUrl: MARKET_BADGE_SVG_URLS.crypto },
+    {
+      id: 'crypto',
+      label: '加密',
+      ariaLabel: '加密主流 (Crypto)',
+      badgeUrl: MARKET_BADGE_SVG_URLS.crypto,
+    },
     { id: 'us', label: '美股', ariaLabel: '美股科技 (US)', badgeUrl: MARKET_BADGE_SVG_URLS.us },
   ]
 
@@ -385,63 +424,835 @@
 
   const POOL_SEEDS: Record<PoolId, ReadonlyArray<SeedInstrument>> = {
     cn: [
-      { id: 'gotdx:stock:1:600519', symbol: '600519', name: '贵州茅台', shortName: '贵州茅台', source: 'gotdx', exchange: 'SH', instrumentType: InstrumentType.Stock, sector: '消费与医药', weight: 21, basePrice: 1513.0, baseChangePct: 1.89, turnoverScore: 86.4, turnoverLabel: '86.4亿', baseRsi: 61.4, baseMaDev: 3.42 },
-      { id: 'gotdx:stock:0:000858', symbol: '000858', name: '五粮液', shortName: '五粮液', source: 'gotdx', exchange: 'SZ', instrumentType: InstrumentType.Stock, sector: '消费与医药', weight: 8, basePrice: 146.8, baseChangePct: 1.35, turnoverScore: 41.2, turnoverLabel: '41.2亿', baseRsi: 56.2, baseMaDev: 2.15 },
-      { id: 'gotdx:stock:0:000333', symbol: '000333', name: '美的集团', shortName: '美的集团', source: 'gotdx', exchange: 'SZ', instrumentType: InstrumentType.Stock, sector: '消费与医药', weight: 9, basePrice: 73.6, baseChangePct: 0.92, turnoverScore: 36.8, turnoverLabel: '36.8亿', baseRsi: 54.8, baseMaDev: 1.76 },
-      { id: 'gotdx:stock:1:600276', symbol: '600276', name: '恒瑞医药', shortName: '恒瑞医药', source: 'gotdx', exchange: 'SH', instrumentType: InstrumentType.Stock, sector: '消费与医药', weight: 6, basePrice: 48.9, baseChangePct: -0.78, turnoverScore: 29.4, turnoverLabel: '29.4亿', baseRsi: 44.2, baseMaDev: -1.12 },
-      { id: 'gotdx:stock:0:300750', symbol: '300750', name: '宁德时代', shortName: '宁德时代', source: 'gotdx', exchange: 'SZ', instrumentType: InstrumentType.Stock, sector: '新能源制造', weight: 16, basePrice: 268.5, baseChangePct: 2.74, turnoverScore: 112.5, turnoverLabel: '112.5亿', baseRsi: 66.8, baseMaDev: 5.18 },
-      { id: 'gotdx:stock:0:002594', symbol: '002594', name: '比亚迪', shortName: '比亚迪', source: 'gotdx', exchange: 'SZ', instrumentType: InstrumentType.Stock, sector: '新能源制造', weight: 12, basePrice: 294.2, baseChangePct: 1.62, turnoverScore: 74.8, turnoverLabel: '74.8亿', baseRsi: 58.9, baseMaDev: 2.86 },
-      { id: 'gotdx:stock:0:300274', symbol: '300274', name: '阳光电源', shortName: '阳光电源', source: 'gotdx', exchange: 'SZ', instrumentType: InstrumentType.Stock, sector: '新能源制造', weight: 8, basePrice: 86.2, baseChangePct: 2.18, turnoverScore: 54.1, turnoverLabel: '54.1亿', baseRsi: 61.2, baseMaDev: 3.45 },
-      { id: 'gotdx:stock:1:601012', symbol: '601012', name: '隆基绿能', shortName: '隆基绿能', source: 'gotdx', exchange: 'SH', instrumentType: InstrumentType.Stock, sector: '新能源制造', weight: 7, basePrice: 18.42, baseChangePct: -1.94, turnoverScore: 28.6, turnoverLabel: '28.6亿', baseRsi: 34.6, baseMaDev: -3.95 },
-      { id: 'gotdx:stock:1:688981', symbol: '688981', name: '中芯国际', shortName: '中芯国际', source: 'gotdx', exchange: 'SH', instrumentType: InstrumentType.Stock, sector: '半导体算力', weight: 13, basePrice: 96.4, baseChangePct: 3.85, turnoverScore: 138.2, turnoverLabel: '138.2亿', baseRsi: 69.2, baseMaDev: 6.74 },
-      { id: 'gotdx:stock:1:601138', symbol: '601138', name: '工业富联', shortName: '工业富联', source: 'gotdx', exchange: 'SH', instrumentType: InstrumentType.Stock, sector: '半导体算力', weight: 9, basePrice: 24.8, baseChangePct: 2.65, turnoverScore: 64.5, turnoverLabel: '64.5亿', baseRsi: 63.4, baseMaDev: 4.35 },
-      { id: 'gotdx:stock:0:002371', symbol: '002371', name: '北方华创', shortName: '北方华创', source: 'gotdx', exchange: 'SZ', instrumentType: InstrumentType.Stock, sector: '半导体算力', weight: 7, basePrice: 412.0, baseChangePct: 2.31, turnoverScore: 53.9, turnoverLabel: '53.9亿', baseRsi: 62.5, baseMaDev: 4.12 },
-      { id: 'gotdx:stock:1:688256', symbol: '688256', name: '寒武纪', shortName: '寒武纪', source: 'gotdx', exchange: 'SH', instrumentType: InstrumentType.Stock, sector: '半导体算力', weight: 8, basePrice: 628.0, baseChangePct: -1.32, turnoverScore: 67.1, turnoverLabel: '67.1亿', baseRsi: 45.8, baseMaDev: -1.25 },
-      { id: 'gotdx:stock:0:002475', symbol: '002475', name: '立讯精密', shortName: '立讯精密', source: 'gotdx', exchange: 'SZ', instrumentType: InstrumentType.Stock, sector: '半导体算力', weight: 6, basePrice: 42.1, baseChangePct: 1.18, turnoverScore: 48.2, turnoverLabel: '48.2亿', baseRsi: 55.6, baseMaDev: 1.95 },
-      { id: 'gotdx:stock:1:601398', symbol: '601398', name: '工商银行', shortName: '工商银行', source: 'gotdx', exchange: 'SH', instrumentType: InstrumentType.Stock, sector: '金融与资源', weight: 15, basePrice: 6.42, baseChangePct: 0.47, turnoverScore: 42.6, turnoverLabel: '42.6亿', baseRsi: 52.1, baseMaDev: 0.85 },
-      { id: 'gotdx:stock:1:600036', symbol: '600036', name: '招商银行', shortName: '招商银行', source: 'gotdx', exchange: 'SH', instrumentType: InstrumentType.Stock, sector: '金融与资源', weight: 12, basePrice: 39.65, baseChangePct: 0.76, turnoverScore: 49.3, turnoverLabel: '49.3亿', baseRsi: 53.4, baseMaDev: 1.28 },
-      { id: 'gotdx:stock:1:601318', symbol: '601318', name: '中国平安', shortName: '中国平安', source: 'gotdx', exchange: 'SH', instrumentType: InstrumentType.Stock, sector: '金融与资源', weight: 11, basePrice: 54.18, baseChangePct: -0.64, turnoverScore: 58.7, turnoverLabel: '58.7亿', baseRsi: 37.9, baseMaDev: -1.62 },
-      { id: 'gotdx:stock:1:600900', symbol: '600900', name: '长江电力', shortName: '长江电力', source: 'gotdx', exchange: 'SH', instrumentType: InstrumentType.Stock, sector: '金融与资源', weight: 9, basePrice: 28.9, baseChangePct: -0.28, turnoverScore: 26.4, turnoverLabel: '26.4亿', baseRsi: 49.2, baseMaDev: -0.35 },
-      { id: 'gotdx:stock:1:601899', symbol: '601899', name: '紫金矿业', shortName: '紫金矿业', source: 'gotdx', exchange: 'SH', instrumentType: InstrumentType.Stock, sector: '金融与资源', weight: 8, basePrice: 17.65, baseChangePct: 2.15, turnoverScore: 51.8, turnoverLabel: '51.8亿', baseRsi: 60.8, baseMaDev: 3.12 },
-      { id: 'gotdx:stock:0:300059', symbol: '300059', name: '东方财富', shortName: '东方财富', source: 'gotdx', exchange: 'SZ', instrumentType: InstrumentType.Stock, sector: '金融与资源', weight: 7, basePrice: 26.4, baseChangePct: -2.42, turnoverScore: 146.0, turnoverLabel: '146.0亿', baseRsi: 36.5, baseMaDev: -2.84 },
+      {
+        id: 'gotdx:stock:1:600519',
+        symbol: '600519',
+        name: '贵州茅台',
+        shortName: '贵州茅台',
+        source: 'gotdx',
+        exchange: 'SH',
+        instrumentType: InstrumentType.Stock,
+        sector: '消费与医药',
+        weight: 21,
+        basePrice: 1513.0,
+        baseChangePct: 1.89,
+        turnoverScore: 86.4,
+        turnoverLabel: '86.4亿',
+        baseRsi: 61.4,
+        baseMaDev: 3.42,
+      },
+      {
+        id: 'gotdx:stock:0:000858',
+        symbol: '000858',
+        name: '五粮液',
+        shortName: '五粮液',
+        source: 'gotdx',
+        exchange: 'SZ',
+        instrumentType: InstrumentType.Stock,
+        sector: '消费与医药',
+        weight: 8,
+        basePrice: 146.8,
+        baseChangePct: 1.35,
+        turnoverScore: 41.2,
+        turnoverLabel: '41.2亿',
+        baseRsi: 56.2,
+        baseMaDev: 2.15,
+      },
+      {
+        id: 'gotdx:stock:0:000333',
+        symbol: '000333',
+        name: '美的集团',
+        shortName: '美的集团',
+        source: 'gotdx',
+        exchange: 'SZ',
+        instrumentType: InstrumentType.Stock,
+        sector: '消费与医药',
+        weight: 9,
+        basePrice: 73.6,
+        baseChangePct: 0.92,
+        turnoverScore: 36.8,
+        turnoverLabel: '36.8亿',
+        baseRsi: 54.8,
+        baseMaDev: 1.76,
+      },
+      {
+        id: 'gotdx:stock:1:600276',
+        symbol: '600276',
+        name: '恒瑞医药',
+        shortName: '恒瑞医药',
+        source: 'gotdx',
+        exchange: 'SH',
+        instrumentType: InstrumentType.Stock,
+        sector: '消费与医药',
+        weight: 6,
+        basePrice: 48.9,
+        baseChangePct: -0.78,
+        turnoverScore: 29.4,
+        turnoverLabel: '29.4亿',
+        baseRsi: 44.2,
+        baseMaDev: -1.12,
+      },
+      {
+        id: 'gotdx:stock:0:300750',
+        symbol: '300750',
+        name: '宁德时代',
+        shortName: '宁德时代',
+        source: 'gotdx',
+        exchange: 'SZ',
+        instrumentType: InstrumentType.Stock,
+        sector: '新能源制造',
+        weight: 16,
+        basePrice: 268.5,
+        baseChangePct: 2.74,
+        turnoverScore: 112.5,
+        turnoverLabel: '112.5亿',
+        baseRsi: 66.8,
+        baseMaDev: 5.18,
+      },
+      {
+        id: 'gotdx:stock:0:002594',
+        symbol: '002594',
+        name: '比亚迪',
+        shortName: '比亚迪',
+        source: 'gotdx',
+        exchange: 'SZ',
+        instrumentType: InstrumentType.Stock,
+        sector: '新能源制造',
+        weight: 12,
+        basePrice: 294.2,
+        baseChangePct: 1.62,
+        turnoverScore: 74.8,
+        turnoverLabel: '74.8亿',
+        baseRsi: 58.9,
+        baseMaDev: 2.86,
+      },
+      {
+        id: 'gotdx:stock:0:300274',
+        symbol: '300274',
+        name: '阳光电源',
+        shortName: '阳光电源',
+        source: 'gotdx',
+        exchange: 'SZ',
+        instrumentType: InstrumentType.Stock,
+        sector: '新能源制造',
+        weight: 8,
+        basePrice: 86.2,
+        baseChangePct: 2.18,
+        turnoverScore: 54.1,
+        turnoverLabel: '54.1亿',
+        baseRsi: 61.2,
+        baseMaDev: 3.45,
+      },
+      {
+        id: 'gotdx:stock:1:601012',
+        symbol: '601012',
+        name: '隆基绿能',
+        shortName: '隆基绿能',
+        source: 'gotdx',
+        exchange: 'SH',
+        instrumentType: InstrumentType.Stock,
+        sector: '新能源制造',
+        weight: 7,
+        basePrice: 18.42,
+        baseChangePct: -1.94,
+        turnoverScore: 28.6,
+        turnoverLabel: '28.6亿',
+        baseRsi: 34.6,
+        baseMaDev: -3.95,
+      },
+      {
+        id: 'gotdx:stock:1:688981',
+        symbol: '688981',
+        name: '中芯国际',
+        shortName: '中芯国际',
+        source: 'gotdx',
+        exchange: 'SH',
+        instrumentType: InstrumentType.Stock,
+        sector: '半导体算力',
+        weight: 13,
+        basePrice: 96.4,
+        baseChangePct: 3.85,
+        turnoverScore: 138.2,
+        turnoverLabel: '138.2亿',
+        baseRsi: 69.2,
+        baseMaDev: 6.74,
+      },
+      {
+        id: 'gotdx:stock:1:601138',
+        symbol: '601138',
+        name: '工业富联',
+        shortName: '工业富联',
+        source: 'gotdx',
+        exchange: 'SH',
+        instrumentType: InstrumentType.Stock,
+        sector: '半导体算力',
+        weight: 9,
+        basePrice: 24.8,
+        baseChangePct: 2.65,
+        turnoverScore: 64.5,
+        turnoverLabel: '64.5亿',
+        baseRsi: 63.4,
+        baseMaDev: 4.35,
+      },
+      {
+        id: 'gotdx:stock:0:002371',
+        symbol: '002371',
+        name: '北方华创',
+        shortName: '北方华创',
+        source: 'gotdx',
+        exchange: 'SZ',
+        instrumentType: InstrumentType.Stock,
+        sector: '半导体算力',
+        weight: 7,
+        basePrice: 412.0,
+        baseChangePct: 2.31,
+        turnoverScore: 53.9,
+        turnoverLabel: '53.9亿',
+        baseRsi: 62.5,
+        baseMaDev: 4.12,
+      },
+      {
+        id: 'gotdx:stock:1:688256',
+        symbol: '688256',
+        name: '寒武纪',
+        shortName: '寒武纪',
+        source: 'gotdx',
+        exchange: 'SH',
+        instrumentType: InstrumentType.Stock,
+        sector: '半导体算力',
+        weight: 8,
+        basePrice: 628.0,
+        baseChangePct: -1.32,
+        turnoverScore: 67.1,
+        turnoverLabel: '67.1亿',
+        baseRsi: 45.8,
+        baseMaDev: -1.25,
+      },
+      {
+        id: 'gotdx:stock:0:002475',
+        symbol: '002475',
+        name: '立讯精密',
+        shortName: '立讯精密',
+        source: 'gotdx',
+        exchange: 'SZ',
+        instrumentType: InstrumentType.Stock,
+        sector: '半导体算力',
+        weight: 6,
+        basePrice: 42.1,
+        baseChangePct: 1.18,
+        turnoverScore: 48.2,
+        turnoverLabel: '48.2亿',
+        baseRsi: 55.6,
+        baseMaDev: 1.95,
+      },
+      {
+        id: 'gotdx:stock:1:601398',
+        symbol: '601398',
+        name: '工商银行',
+        shortName: '工商银行',
+        source: 'gotdx',
+        exchange: 'SH',
+        instrumentType: InstrumentType.Stock,
+        sector: '金融与资源',
+        weight: 15,
+        basePrice: 6.42,
+        baseChangePct: 0.47,
+        turnoverScore: 42.6,
+        turnoverLabel: '42.6亿',
+        baseRsi: 52.1,
+        baseMaDev: 0.85,
+      },
+      {
+        id: 'gotdx:stock:1:600036',
+        symbol: '600036',
+        name: '招商银行',
+        shortName: '招商银行',
+        source: 'gotdx',
+        exchange: 'SH',
+        instrumentType: InstrumentType.Stock,
+        sector: '金融与资源',
+        weight: 12,
+        basePrice: 39.65,
+        baseChangePct: 0.76,
+        turnoverScore: 49.3,
+        turnoverLabel: '49.3亿',
+        baseRsi: 53.4,
+        baseMaDev: 1.28,
+      },
+      {
+        id: 'gotdx:stock:1:601318',
+        symbol: '601318',
+        name: '中国平安',
+        shortName: '中国平安',
+        source: 'gotdx',
+        exchange: 'SH',
+        instrumentType: InstrumentType.Stock,
+        sector: '金融与资源',
+        weight: 11,
+        basePrice: 54.18,
+        baseChangePct: -0.64,
+        turnoverScore: 58.7,
+        turnoverLabel: '58.7亿',
+        baseRsi: 37.9,
+        baseMaDev: -1.62,
+      },
+      {
+        id: 'gotdx:stock:1:600900',
+        symbol: '600900',
+        name: '长江电力',
+        shortName: '长江电力',
+        source: 'gotdx',
+        exchange: 'SH',
+        instrumentType: InstrumentType.Stock,
+        sector: '金融与资源',
+        weight: 9,
+        basePrice: 28.9,
+        baseChangePct: -0.28,
+        turnoverScore: 26.4,
+        turnoverLabel: '26.4亿',
+        baseRsi: 49.2,
+        baseMaDev: -0.35,
+      },
+      {
+        id: 'gotdx:stock:1:601899',
+        symbol: '601899',
+        name: '紫金矿业',
+        shortName: '紫金矿业',
+        source: 'gotdx',
+        exchange: 'SH',
+        instrumentType: InstrumentType.Stock,
+        sector: '金融与资源',
+        weight: 8,
+        basePrice: 17.65,
+        baseChangePct: 2.15,
+        turnoverScore: 51.8,
+        turnoverLabel: '51.8亿',
+        baseRsi: 60.8,
+        baseMaDev: 3.12,
+      },
+      {
+        id: 'gotdx:stock:0:300059',
+        symbol: '300059',
+        name: '东方财富',
+        shortName: '东方财富',
+        source: 'gotdx',
+        exchange: 'SZ',
+        instrumentType: InstrumentType.Stock,
+        sector: '金融与资源',
+        weight: 7,
+        basePrice: 26.4,
+        baseChangePct: -2.42,
+        turnoverScore: 146.0,
+        turnoverLabel: '146.0亿',
+        baseRsi: 36.5,
+        baseMaDev: -2.84,
+      },
     ],
     crypto: [
-      { id: 'binance:crypto:SPOT:BTCUSDT', symbol: 'BTCUSDT', name: 'Bitcoin / USDT', shortName: 'BTC', source: 'binance', exchange: 'BINANCE', instrumentType: InstrumentType.Crypto, sector: '价值存储与支付', weight: 38, basePrice: 98420.0, baseChangePct: 2.46, turnoverScore: 342.0, turnoverLabel: '$34.2亿', baseRsi: 64.5, baseMaDev: 4.62 },
-      { id: 'binance:crypto:SPOT:XRPUSDT', symbol: 'XRPUSDT', name: 'XRP / USDT', shortName: 'XRP', source: 'binance', exchange: 'BINANCE', instrumentType: InstrumentType.Crypto, sector: '价值存储与支付', weight: 11, basePrice: 2.38, baseChangePct: 3.84, turnoverScore: 118.0, turnoverLabel: '$11.8亿', baseRsi: 68.4, baseMaDev: 6.12 },
-      { id: 'binance:crypto:SPOT:DOGEUSDT', symbol: 'DOGEUSDT', name: 'Dogecoin / USDT', shortName: 'DOGE', source: 'binance', exchange: 'BINANCE', instrumentType: InstrumentType.Crypto, sector: '价值存储与支付', weight: 8, basePrice: 0.412, baseChangePct: -1.62, turnoverScore: 84.5, turnoverLabel: '$8.45亿', baseRsi: 43.2, baseMaDev: -1.85 },
-      { id: 'binance:crypto:SPOT:ETHUSDT', symbol: 'ETHUSDT', name: 'Ethereum / USDT', shortName: 'ETH', source: 'binance', exchange: 'BINANCE', instrumentType: InstrumentType.Crypto, sector: '智能合约公链', weight: 22, basePrice: 3685.0, baseChangePct: 3.18, turnoverScore: 198.4, turnoverLabel: '$19.8亿', baseRsi: 67.1, baseMaDev: 5.45 },
-      { id: 'binance:crypto:SPOT:SOLUSDT', symbol: 'SOLUSDT', name: 'Solana / USDT', shortName: 'SOL', source: 'binance', exchange: 'BINANCE', instrumentType: InstrumentType.Crypto, sector: '智能合约公链', weight: 14, basePrice: 236.4, baseChangePct: 4.52, turnoverScore: 146.2, turnoverLabel: '$14.6亿', baseRsi: 71.3, baseMaDev: 7.85 },
-      { id: 'binance:crypto:SPOT:BNBUSDT', symbol: 'BNBUSDT', name: 'BNB / USDT', shortName: 'BNB', source: 'binance', exchange: 'BINANCE', instrumentType: InstrumentType.Crypto, sector: '智能合约公链', weight: 11, basePrice: 658.2, baseChangePct: 0.94, turnoverScore: 52.8, turnoverLabel: '$5.28亿', baseRsi: 55.2, baseMaDev: 1.92 },
-      { id: 'binance:crypto:SPOT:ADAUSDT', symbol: 'ADAUSDT', name: 'Cardano / USDT', shortName: 'ADA', source: 'binance', exchange: 'BINANCE', instrumentType: InstrumentType.Crypto, sector: '高性能新生态', weight: 6, basePrice: 1.08, baseChangePct: -0.84, turnoverScore: 39.2, turnoverLabel: '$3.92亿', baseRsi: 46.5, baseMaDev: -0.92 },
-      { id: 'binance:crypto:SPOT:SUIUSDT', symbol: 'SUIUSDT', name: 'Sui / USDT', shortName: 'SUI', source: 'binance', exchange: 'BINANCE', instrumentType: InstrumentType.Crypto, sector: '高性能新生态', weight: 7, basePrice: 3.84, baseChangePct: 5.64, turnoverScore: 68.5, turnoverLabel: '$6.85亿', baseRsi: 73.6, baseMaDev: 9.12 },
-      { id: 'binance:crypto:SPOT:AVAXUSDT', symbol: 'AVAXUSDT', name: 'Avalanche / USDT', shortName: 'AVAX', source: 'binance', exchange: 'BINANCE', instrumentType: InstrumentType.Crypto, sector: '高性能新生态', weight: 6, basePrice: 42.6, baseChangePct: -2.18, turnoverScore: 31.4, turnoverLabel: '$3.14亿', baseRsi: 36.8, baseMaDev: -2.94 },
-      { id: 'binance:crypto:SPOT:LINKUSDT', symbol: 'LINKUSDT', name: 'Chainlink / USDT', shortName: 'LINK', source: 'binance', exchange: 'BINANCE', instrumentType: InstrumentType.Crypto, sector: 'DeFi 与预言机', weight: 7, basePrice: 24.6, baseChangePct: 2.95, turnoverScore: 44.2, turnoverLabel: '$4.42亿', baseRsi: 64.1, baseMaDev: 4.75 },
-      { id: 'binance:crypto:SPOT:AAVEUSDT', symbol: 'AAVEUSDT', name: 'Aave / USDT', shortName: 'AAVE', source: 'binance', exchange: 'BINANCE', instrumentType: InstrumentType.Crypto, sector: 'DeFi 与预言机', weight: 5, basePrice: 284.5, baseChangePct: 1.82, turnoverScore: 26.9, turnoverLabel: '$2.69亿', baseRsi: 61.2, baseMaDev: 3.38 },
-      { id: 'binance:crypto:SPOT:UNIUSDT', symbol: 'UNIUSDT', name: 'Uniswap / USDT', shortName: 'UNI', source: 'binance', exchange: 'BINANCE', instrumentType: InstrumentType.Crypto, sector: 'DeFi 与预言机', weight: 5, basePrice: 13.42, baseChangePct: -2.64, turnoverScore: 22.1, turnoverLabel: '$2.21亿', baseRsi: 33.9, baseMaDev: -3.76 },
+      {
+        id: 'binance:spot:BTCUSDT',
+        symbol: 'BTCUSDT',
+        name: 'Bitcoin / USDT',
+        shortName: 'BTC',
+        source: 'binance',
+        exchange: 'BINANCE',
+        instrumentType: InstrumentType.Crypto,
+        sector: '价值存储与支付',
+        weight: 38,
+        basePrice: 46892.0,
+        baseChangePct: 2.46,
+        turnoverScore: 342.0,
+        turnoverLabel: '$34.2亿',
+        baseRsi: 64.5,
+        baseMaDev: 4.62,
+      },
+      {
+        id: 'binance:spot:XRPUSDT',
+        symbol: 'XRPUSDT',
+        name: 'XRP / USDT',
+        shortName: 'XRP',
+        source: 'binance',
+        exchange: 'BINANCE',
+        instrumentType: InstrumentType.Crypto,
+        sector: '价值存储与支付',
+        weight: 11,
+        basePrice: 2.38,
+        baseChangePct: 3.84,
+        turnoverScore: 118.0,
+        turnoverLabel: '$11.8亿',
+        baseRsi: 68.4,
+        baseMaDev: 6.12,
+      },
+      {
+        id: 'binance:spot:DOGEUSDT',
+        symbol: 'DOGEUSDT',
+        name: 'Dogecoin / USDT',
+        shortName: 'DOGE',
+        source: 'binance',
+        exchange: 'BINANCE',
+        instrumentType: InstrumentType.Crypto,
+        sector: '价值存储与支付',
+        weight: 8,
+        basePrice: 0.412,
+        baseChangePct: -1.62,
+        turnoverScore: 84.5,
+        turnoverLabel: '$8.45亿',
+        baseRsi: 43.2,
+        baseMaDev: -1.85,
+      },
+      {
+        id: 'binance:spot:ETHUSDT',
+        symbol: 'ETHUSDT',
+        name: 'Ethereum / USDT',
+        shortName: 'ETH',
+        source: 'binance',
+        exchange: 'BINANCE',
+        instrumentType: InstrumentType.Crypto,
+        sector: '智能合约公链',
+        weight: 22,
+        basePrice: 3685.0,
+        baseChangePct: 3.18,
+        turnoverScore: 198.4,
+        turnoverLabel: '$19.8亿',
+        baseRsi: 67.1,
+        baseMaDev: 5.45,
+      },
+      {
+        id: 'binance:spot:SOLUSDT',
+        symbol: 'SOLUSDT',
+        name: 'Solana / USDT',
+        shortName: 'SOL',
+        source: 'binance',
+        exchange: 'BINANCE',
+        instrumentType: InstrumentType.Crypto,
+        sector: '智能合约公链',
+        weight: 14,
+        basePrice: 236.4,
+        baseChangePct: 4.52,
+        turnoverScore: 146.2,
+        turnoverLabel: '$14.6亿',
+        baseRsi: 71.3,
+        baseMaDev: 7.85,
+      },
+      {
+        id: 'binance:spot:BNBUSDT',
+        symbol: 'BNBUSDT',
+        name: 'BNB / USDT',
+        shortName: 'BNB',
+        source: 'binance',
+        exchange: 'BINANCE',
+        instrumentType: InstrumentType.Crypto,
+        sector: '智能合约公链',
+        weight: 11,
+        basePrice: 658.2,
+        baseChangePct: 0.94,
+        turnoverScore: 52.8,
+        turnoverLabel: '$5.28亿',
+        baseRsi: 55.2,
+        baseMaDev: 1.92,
+      },
+      {
+        id: 'binance:spot:ADAUSDT',
+        symbol: 'ADAUSDT',
+        name: 'Cardano / USDT',
+        shortName: 'ADA',
+        source: 'binance',
+        exchange: 'BINANCE',
+        instrumentType: InstrumentType.Crypto,
+        sector: '高性能新生态',
+        weight: 6,
+        basePrice: 1.08,
+        baseChangePct: -0.84,
+        turnoverScore: 39.2,
+        turnoverLabel: '$3.92亿',
+        baseRsi: 46.5,
+        baseMaDev: -0.92,
+      },
+      {
+        id: 'binance:spot:SUIUSDT',
+        symbol: 'SUIUSDT',
+        name: 'Sui / USDT',
+        shortName: 'SUI',
+        source: 'binance',
+        exchange: 'BINANCE',
+        instrumentType: InstrumentType.Crypto,
+        sector: '高性能新生态',
+        weight: 7,
+        basePrice: 3.84,
+        baseChangePct: 5.64,
+        turnoverScore: 68.5,
+        turnoverLabel: '$6.85亿',
+        baseRsi: 73.6,
+        baseMaDev: 9.12,
+      },
+      {
+        id: 'binance:spot:AVAXUSDT',
+        symbol: 'AVAXUSDT',
+        name: 'Avalanche / USDT',
+        shortName: 'AVAX',
+        source: 'binance',
+        exchange: 'BINANCE',
+        instrumentType: InstrumentType.Crypto,
+        sector: '高性能新生态',
+        weight: 6,
+        basePrice: 42.6,
+        baseChangePct: -2.18,
+        turnoverScore: 31.4,
+        turnoverLabel: '$3.14亿',
+        baseRsi: 36.8,
+        baseMaDev: -2.94,
+      },
+      {
+        id: 'binance:spot:LINKUSDT',
+        symbol: 'LINKUSDT',
+        name: 'Chainlink / USDT',
+        shortName: 'LINK',
+        source: 'binance',
+        exchange: 'BINANCE',
+        instrumentType: InstrumentType.Crypto,
+        sector: 'DeFi 与预言机',
+        weight: 7,
+        basePrice: 24.6,
+        baseChangePct: 2.95,
+        turnoverScore: 44.2,
+        turnoverLabel: '$4.42亿',
+        baseRsi: 64.1,
+        baseMaDev: 4.75,
+      },
+      {
+        id: 'binance:spot:AAVEUSDT',
+        symbol: 'AAVEUSDT',
+        name: 'Aave / USDT',
+        shortName: 'AAVE',
+        source: 'binance',
+        exchange: 'BINANCE',
+        instrumentType: InstrumentType.Crypto,
+        sector: 'DeFi 与预言机',
+        weight: 5,
+        basePrice: 284.5,
+        baseChangePct: 1.82,
+        turnoverScore: 26.9,
+        turnoverLabel: '$2.69亿',
+        baseRsi: 61.2,
+        baseMaDev: 3.38,
+      },
+      {
+        id: 'binance:spot:UNIUSDT',
+        symbol: 'UNIUSDT',
+        name: 'Uniswap / USDT',
+        shortName: 'UNI',
+        source: 'binance',
+        exchange: 'BINANCE',
+        instrumentType: InstrumentType.Crypto,
+        sector: 'DeFi 与预言机',
+        weight: 5,
+        basePrice: 13.42,
+        baseChangePct: -2.64,
+        turnoverScore: 22.1,
+        turnoverLabel: '$2.21亿',
+        baseRsi: 33.9,
+        baseMaDev: -3.76,
+      },
     ],
     us: [
-      { id: 'tradingview:stock:NASDAQ:NVDA', symbol: 'NVDA', name: 'NVIDIA Corp.', shortName: 'NVDA', source: 'tradingview', exchange: 'NASDAQ', instrumentType: InstrumentType.Stock, sector: '半导体算力', weight: 34, basePrice: 142.8, baseChangePct: 3.24, turnoverScore: 386.0, turnoverLabel: '$386亿', baseRsi: 65.8, baseMaDev: 5.24 },
-      { id: 'tradingview:stock:NASDAQ:AVGO', symbol: 'AVGO', name: 'Broadcom Inc.', shortName: 'AVGO', source: 'tradingview', exchange: 'NASDAQ', instrumentType: InstrumentType.Stock, sector: '半导体算力', weight: 11, basePrice: 179.6, baseChangePct: 2.08, turnoverScore: 76.5, turnoverLabel: '$76.5亿', baseRsi: 60.4, baseMaDev: 3.65 },
-      { id: 'tradingview:stock:NYSE:TSM', symbol: 'TSM', name: 'TSMC ADR', shortName: 'TSM', source: 'tradingview', exchange: 'NYSE', instrumentType: InstrumentType.Stock, sector: '半导体算力', weight: 10, basePrice: 198.4, baseChangePct: 1.72, turnoverScore: 68.2, turnoverLabel: '$68.2亿', baseRsi: 59.8, baseMaDev: 3.12 },
-      { id: 'tradingview:stock:NASDAQ:AMD', symbol: 'AMD', name: 'Adv. Micro Devices', shortName: 'AMD', source: 'tradingview', exchange: 'NASDAQ', instrumentType: InstrumentType.Stock, sector: '半导体算力', weight: 6, basePrice: 138.4, baseChangePct: -2.14, turnoverScore: 92.4, turnoverLabel: '$92.4亿', baseRsi: 35.4, baseMaDev: -3.48 },
-      { id: 'tradingview:stock:NASDAQ:QCOM', symbol: 'QCOM', name: 'Qualcomm Inc.', shortName: 'QCOM', source: 'tradingview', exchange: 'NASDAQ', instrumentType: InstrumentType.Stock, sector: '半导体算力', weight: 5, basePrice: 162.5, baseChangePct: 0.85, turnoverScore: 34.1, turnoverLabel: '$34.1亿', baseRsi: 53.2, baseMaDev: 1.15 },
-      { id: 'tradingview:stock:NASDAQ:MU', symbol: 'MU', name: 'Micron Tech.', shortName: 'MU', source: 'tradingview', exchange: 'NASDAQ', instrumentType: InstrumentType.Stock, sector: '半导体算力', weight: 4, basePrice: 104.2, baseChangePct: -3.18, turnoverScore: 41.8, turnoverLabel: '$41.8亿', baseRsi: 33.8, baseMaDev: -4.22 },
-      { id: 'tradingview:stock:NASDAQ:MSFT', symbol: 'MSFT', name: 'Microsoft Corp.', shortName: 'MSFT', source: 'tradingview', exchange: 'NASDAQ', instrumentType: InstrumentType.Stock, sector: '云与 AI 软件', weight: 28, basePrice: 438.5, baseChangePct: 1.24, turnoverScore: 164.2, turnoverLabel: '$164亿', baseRsi: 57.6, baseMaDev: 2.14 },
-      { id: 'tradingview:stock:NASDAQ:GOOGL', symbol: 'GOOGL', name: 'Alphabet Inc.', shortName: 'GOOGL', source: 'tradingview', exchange: 'NASDAQ', instrumentType: InstrumentType.Stock, sector: '云与 AI 软件', weight: 20, basePrice: 182.9, baseChangePct: 1.96, turnoverScore: 118.0, turnoverLabel: '$118亿', baseRsi: 62.1, baseMaDev: 3.92 },
-      { id: 'tradingview:stock:NASDAQ:META', symbol: 'META', name: 'Meta Platforms', shortName: 'META', source: 'tradingview', exchange: 'NASDAQ', instrumentType: InstrumentType.Stock, sector: '云与 AI 软件', weight: 15, basePrice: 612.4, baseChangePct: 2.68, turnoverScore: 129.5, turnoverLabel: '$129亿', baseRsi: 64.9, baseMaDev: 4.86 },
-      { id: 'tradingview:stock:NYSE:ORCL', symbol: 'ORCL', name: 'Oracle Corp.', shortName: 'ORCL', source: 'tradingview', exchange: 'NYSE', instrumentType: InstrumentType.Stock, sector: '云与 AI 软件', weight: 10, basePrice: 184.2, baseChangePct: 3.12, turnoverScore: 58.4, turnoverLabel: '$58.4亿', baseRsi: 66.2, baseMaDev: 5.14 },
-      { id: 'tradingview:stock:NASDAQ:NFLX', symbol: 'NFLX', name: 'Netflix Inc.', shortName: 'NFLX', source: 'tradingview', exchange: 'NASDAQ', instrumentType: InstrumentType.Stock, sector: '云与 AI 软件', weight: 9, basePrice: 892.0, baseChangePct: -0.45, turnoverScore: 46.2, turnoverLabel: '$46.2亿', baseRsi: 49.6, baseMaDev: 0.42 },
-      { id: 'tradingview:stock:NASDAQ:AAPL', symbol: 'AAPL', name: 'Apple Inc.', shortName: 'AAPL', source: 'tradingview', exchange: 'NASDAQ', instrumentType: InstrumentType.Stock, sector: '终端与电商消费', weight: 33, basePrice: 241.2, baseChangePct: 0.68, turnoverScore: 142.8, turnoverLabel: '$142亿', baseRsi: 54.2, baseMaDev: 1.48 },
-      { id: 'tradingview:stock:NASDAQ:AMZN', symbol: 'AMZN', name: 'Amazon.com Inc.', shortName: 'AMZN', source: 'tradingview', exchange: 'NASDAQ', instrumentType: InstrumentType.Stock, sector: '终端与电商消费', weight: 21, basePrice: 218.6, baseChangePct: 2.15, turnoverScore: 136.4, turnoverLabel: '$136亿', baseRsi: 63.2, baseMaDev: 4.18 },
-      { id: 'tradingview:stock:NASDAQ:TSLA', symbol: 'TSLA', name: 'Tesla Inc.', shortName: 'TSLA', source: 'tradingview', exchange: 'NASDAQ', instrumentType: InstrumentType.Stock, sector: '终端与电商消费', weight: 12, basePrice: 356.0, baseChangePct: -1.86, turnoverScore: 248.0, turnoverLabel: '$248亿', baseRsi: 38.6, baseMaDev: -1.94 },
-      { id: 'tradingview:stock:NYSE:LLY', symbol: 'LLY', name: 'Eli Lilly & Co.', shortName: 'LLY', source: 'tradingview', exchange: 'NYSE', instrumentType: InstrumentType.Stock, sector: '金融与医疗巨头', weight: 10, basePrice: 814.0, baseChangePct: -1.12, turnoverScore: 52.0, turnoverLabel: '$52.0亿', baseRsi: 42.5, baseMaDev: -1.45 },
-      { id: 'tradingview:stock:NYSE:JPM', symbol: 'JPM', name: 'JPMorgan Chase', shortName: 'JPM', source: 'tradingview', exchange: 'NYSE', instrumentType: InstrumentType.Stock, sector: '金融与医疗巨头', weight: 9, basePrice: 244.5, baseChangePct: 1.42, turnoverScore: 48.6, turnoverLabel: '$48.6亿', baseRsi: 58.1, baseMaDev: 2.25 },
-      { id: 'tradingview:stock:NYSE:V', symbol: 'V', name: 'Visa Inc.', shortName: 'V', source: 'tradingview', exchange: 'NYSE', instrumentType: InstrumentType.Stock, sector: '金融与医疗巨头', weight: 8, basePrice: 312.8, baseChangePct: 0.12, turnoverScore: 31.4, turnoverLabel: '$31.4亿', baseRsi: 51.0, baseMaDev: 0.65 },
+      {
+        id: 'tradingview:NASDAQ:NVDA',
+        symbol: 'NVDA',
+        name: 'NVIDIA Corp.',
+        shortName: 'NVDA',
+        source: 'tradingview',
+        exchange: 'NASDAQ',
+        instrumentType: InstrumentType.Unknown,
+        sector: '半导体算力',
+        weight: 34,
+        basePrice: 138.81,
+        baseChangePct: -7.81,
+        turnoverScore: 480.0,
+        turnoverLabel: '$480亿',
+        baseRsi: 34.6,
+        baseMaDev: -11.63,
+      },
+      {
+        id: 'tradingview:NASDAQ:AVGO',
+        symbol: 'AVGO',
+        name: 'Broadcom Inc.',
+        shortName: 'AVGO',
+        source: 'tradingview',
+        exchange: 'NASDAQ',
+        instrumentType: InstrumentType.Unknown,
+        sector: '半导体算力',
+        weight: 11,
+        basePrice: 317.18,
+        baseChangePct: -7.82,
+        turnoverScore: 89.7,
+        turnoverLabel: '$89.7亿',
+        baseRsi: 45.9,
+        baseMaDev: -3.56,
+      },
+      {
+        id: 'tradingview:NYSE:TSM',
+        symbol: 'TSM',
+        name: 'TSMC ADR',
+        shortName: 'TSM',
+        source: 'tradingview',
+        exchange: 'NYSE',
+        instrumentType: InstrumentType.Unknown,
+        sector: '半导体算力',
+        weight: 10,
+        basePrice: 358.41,
+        baseChangePct: -4.69,
+        turnoverScore: 50.0,
+        turnoverLabel: '$50.0亿',
+        baseRsi: 44.2,
+        baseMaDev: -3.16,
+      },
+      {
+        id: 'tradingview:NASDAQ:AMD',
+        symbol: 'AMD',
+        name: 'Adv. Micro Devices',
+        shortName: 'AMD',
+        source: 'tradingview',
+        exchange: 'NASDAQ',
+        instrumentType: InstrumentType.Unknown,
+        sector: '半导体算力',
+        weight: 6,
+        basePrice: 451.14,
+        baseChangePct: -8.01,
+        turnoverScore: 156.5,
+        turnoverLabel: '$156亿',
+        baseRsi: 45.6,
+        baseMaDev: -5.86,
+      },
+      {
+        id: 'tradingview:NASDAQ:QCOM',
+        symbol: 'QCOM',
+        name: 'Qualcomm Inc.',
+        shortName: 'QCOM',
+        source: 'tradingview',
+        exchange: 'NASDAQ',
+        instrumentType: InstrumentType.Unknown,
+        sector: '半导体算力',
+        weight: 5,
+        basePrice: 161.97,
+        baseChangePct: -4.18,
+        turnoverScore: 18.1,
+        turnoverLabel: '$18.1亿',
+        baseRsi: 44.8,
+        baseMaDev: -3.61,
+      },
+      {
+        id: 'tradingview:NASDAQ:MU',
+        symbol: 'MU',
+        name: 'Micron Tech.',
+        shortName: 'MU',
+        source: 'tradingview',
+        exchange: 'NASDAQ',
+        instrumentType: InstrumentType.Unknown,
+        sector: '半导体算力',
+        weight: 4,
+        basePrice: 727.08,
+        baseChangePct: -4.47,
+        turnoverScore: 264.9,
+        turnoverLabel: '$265亿',
+        baseRsi: 47.9,
+        baseMaDev: 2.6,
+      },
+      {
+        id: 'tradingview:NASDAQ:MSFT',
+        symbol: 'MSFT',
+        name: 'Microsoft Corp.',
+        shortName: 'MSFT',
+        source: 'tradingview',
+        exchange: 'NASDAQ',
+        instrumentType: InstrumentType.Unknown,
+        sector: '云与 AI 软件',
+        weight: 28,
+        basePrice: 450.0,
+        baseChangePct: -3.66,
+        turnoverScore: 127.0,
+        turnoverLabel: '$127亿',
+        baseRsi: 27.1,
+        baseMaDev: -10.18,
+      },
+      {
+        id: 'tradingview:NASDAQ:GOOGL',
+        symbol: 'GOOGL',
+        name: 'Alphabet Inc.',
+        shortName: 'GOOGL',
+        source: 'tradingview',
+        exchange: 'NASDAQ',
+        instrumentType: InstrumentType.Unknown,
+        sector: '云与 AI 软件',
+        weight: 20,
+        basePrice: 285.39,
+        baseChangePct: -2.17,
+        turnoverScore: 82.2,
+        turnoverLabel: '$82.2亿',
+        baseRsi: 45.6,
+        baseMaDev: 0.04,
+      },
+      {
+        id: 'tradingview:NASDAQ:META',
+        symbol: 'META',
+        name: 'Meta Platforms',
+        shortName: 'META',
+        source: 'tradingview',
+        exchange: 'NASDAQ',
+        instrumentType: InstrumentType.Unknown,
+        sector: '云与 AI 软件',
+        weight: 15,
+        basePrice: 625.7,
+        baseChangePct: -0.29,
+        turnoverScore: 85.3,
+        turnoverLabel: '$85.3亿',
+        baseRsi: 48.8,
+        baseMaDev: 0.81,
+      },
+      {
+        id: 'tradingview:NYSE:ORCL',
+        symbol: 'ORCL',
+        name: 'Oracle Corp.',
+        shortName: 'ORCL',
+        source: 'tradingview',
+        exchange: 'NYSE',
+        instrumentType: InstrumentType.Unknown,
+        sector: '云与 AI 软件',
+        weight: 10,
+        basePrice: 97.52,
+        baseChangePct: -9.44,
+        turnoverScore: 55.4,
+        turnoverLabel: '$55.4亿',
+        baseRsi: 35.2,
+        baseMaDev: -13.73,
+      },
+      {
+        id: 'tradingview:NASDAQ:NFLX',
+        symbol: 'NFLX',
+        name: 'Netflix Inc.',
+        shortName: 'NFLX',
+        source: 'tradingview',
+        exchange: 'NASDAQ',
+        instrumentType: InstrumentType.Unknown,
+        sector: '云与 AI 软件',
+        weight: 9,
+        basePrice: 57.98,
+        baseChangePct: -3.01,
+        turnoverScore: 23.3,
+        turnoverLabel: '$23.3亿',
+        baseRsi: 36.4,
+        baseMaDev: -4.43,
+      },
+      {
+        id: 'tradingview:NASDAQ:AAPL',
+        symbol: 'AAPL',
+        name: 'Apple Inc.',
+        shortName: 'AAPL',
+        source: 'tradingview',
+        exchange: 'NASDAQ',
+        instrumentType: InstrumentType.Unknown,
+        sector: '终端与电商消费',
+        weight: 33,
+        basePrice: 345.87,
+        baseChangePct: -0.28,
+        turnoverScore: 119.0,
+        turnoverLabel: '$119亿',
+        baseRsi: 46.9,
+        baseMaDev: -1.51,
+      },
+      {
+        id: 'tradingview:NASDAQ:AMZN',
+        symbol: 'AMZN',
+        name: 'Amazon.com Inc.',
+        shortName: 'AMZN',
+        source: 'tradingview',
+        exchange: 'NASDAQ',
+        instrumentType: InstrumentType.Unknown,
+        sector: '终端与电商消费',
+        weight: 21,
+        basePrice: 254.52,
+        baseChangePct: -1.65,
+        turnoverScore: 96.1,
+        turnoverLabel: '$96.1亿',
+        baseRsi: 48.0,
+        baseMaDev: -1.88,
+      },
+      {
+        id: 'tradingview:NASDAQ:TSLA',
+        symbol: 'TSLA',
+        name: 'Tesla Inc.',
+        shortName: 'TSLA',
+        source: 'tradingview',
+        exchange: 'NASDAQ',
+        instrumentType: InstrumentType.Unknown,
+        sector: '终端与电商消费',
+        weight: 12,
+        basePrice: 410.65,
+        baseChangePct: -3.32,
+        turnoverScore: 128.8,
+        turnoverLabel: '$129亿',
+        baseRsi: 56.6,
+        baseMaDev: 5.2,
+      },
+      {
+        id: 'tradingview:NYSE:LLY',
+        symbol: 'LLY',
+        name: 'Eli Lilly & Co.',
+        shortName: 'LLY',
+        source: 'tradingview',
+        exchange: 'NYSE',
+        instrumentType: InstrumentType.Unknown,
+        sector: '金融与医疗巨头',
+        weight: 10,
+        basePrice: 1424.07,
+        baseChangePct: 2.38,
+        turnoverScore: 42.4,
+        turnoverLabel: '$42.4亿',
+        baseRsi: 59.6,
+        baseMaDev: 1.76,
+      },
+      {
+        id: 'tradingview:NYSE:JPM',
+        symbol: 'JPM',
+        name: 'JPMorgan Chase',
+        shortName: 'JPM',
+        source: 'tradingview',
+        exchange: 'NYSE',
+        instrumentType: InstrumentType.Unknown,
+        sector: '金融与医疗巨头',
+        weight: 9,
+        basePrice: 317.85,
+        baseChangePct: -0.95,
+        turnoverScore: 20.4,
+        turnoverLabel: '$20.4亿',
+        baseRsi: 39.6,
+        baseMaDev: -3.06,
+      },
+      {
+        id: 'tradingview:NYSE:V',
+        symbol: 'V',
+        name: 'Visa Inc.',
+        shortName: 'V',
+        source: 'tradingview',
+        exchange: 'NYSE',
+        instrumentType: InstrumentType.Unknown,
+        sector: '金融与医疗巨头',
+        weight: 8,
+        basePrice: 430.97,
+        baseChangePct: 0.15,
+        turnoverScore: 21.1,
+        turnoverLabel: '$21.1亿',
+        baseRsi: 60.5,
+        baseMaDev: 2.24,
+      },
     ],
   }
 
   const props = defineProps<{
     runtime: MarketRuntime | null
+    activeSymbol?: string
+    pendingSymbol?: string | null
+    activePeriod?: string
+    activeAdjust?: string
   }>()
 
   const emit = defineEmits<{
@@ -462,19 +1273,26 @@
   const stageSize = reactive({ width: 1280, height: 256 })
   let resizeObserver: ResizeObserver | null = null
 
-  const liveOverrides = reactive<
-    Record<
-      string,
-      {
-        price: number
-        changePct: number
-        rsi14: number
-        ma20DevPct: number
-        relVol: number
-        sparkline: number[]
-      }
-    >
-  >({})
+  interface LiveSnapshot {
+    price: number
+    changePct: number
+    turnoverScore?: number
+    turnoverLabel?: string
+    rsi14: number
+    ma20DevPct: number
+    relVol: number
+    sparkline: number[]
+  }
+
+  const liveOverrides = reactive<Record<string, LiveSnapshot>>({})
+  const hydratedAt: Partial<Record<PoolId, number>> = {}
+  const pointerInBody = ref(false)
+  const lockedOrderIds = shallowRef<ReadonlyArray<string> | null>(null)
+  let hydrateAbort: AbortController | null = null
+  let hoverTimer: ReturnType<typeof setTimeout> | null = null
+  const prefetchedKeys = new Set<string>()
+  const HYDRATE_TTL_MS = 30_000
+  const PREFETCH_BAR_LIMIT = 500
 
   function measureStage(): void {
     const el = heatmapHostRef.value
@@ -518,111 +1336,203 @@
     }
   }
 
-  function buildSeedSparkline(seed: SeedInstrument): number[] {
+  function buildSparkline(price: number, changePct: number, weight: number): number[] {
     const pts: number[] = []
-    const drift = seed.baseChangePct / 20
+    const drift = changePct / 20
     for (let i = 0; i < 20; i++) {
-      const wave = Math.sin(i * 0.7 + seed.weight) * 0.8
-      pts.push(seed.basePrice * (1 + ((i - 19) * drift + wave) / 100))
+      const wave = Math.sin(i * 0.7 + weight) * 0.8
+      pts.push(price * (1 + ((i - 19) * drift + wave) / 100))
     }
-    pts[19] = seed.basePrice
+    pts[19] = price
     return pts
   }
 
-  function computeRsi14(closes: readonly number[]): number {
-    if (closes.length < 3) return 50
-    const period = Math.min(14, closes.length - 1)
-    let gain = 0
-    let loss = 0
-    for (let i = closes.length - period; i < closes.length; i++) {
-      const diff = closes[i]! - closes[i - 1]!
-      if (diff >= 0) gain += diff
-      else loss -= diff
-    }
-    if (loss === 0) return 75
-    const rs = gain / loss
-    return 100 - 100 / (1 + rs)
+  function formatTurnover(
+    pool: PoolId,
+    valueTraded: number,
+  ): {
+    score: number
+    label: string
+  } | null {
+    if (!Number.isFinite(valueTraded) || valueTraded <= 0) return null
+    const yi = valueTraded / 1e8
+    const prefix = pool === 'cn' ? '' : '$'
+    const formatted = yi >= 100 ? `${Math.round(yi)}` : yi >= 10 ? yi.toFixed(1) : yi.toFixed(2)
+    return { score: yi, label: `${prefix}${formatted}亿` }
   }
 
-  function computeRating(rsi: number, maDev: number, chg: number): {
+  function scannerConfigForPool(pool: PoolId): {
+    market: 'china' | 'crypto' | 'america'
+    tickerOf: (seed: SeedInstrument) => string
+  } {
+    if (pool === 'cn') {
+      return {
+        market: 'china',
+        tickerOf: (seed) => `${seed.exchange === 'SH' ? 'SSE' : 'SZSE'}:${seed.symbol}`,
+      }
+    }
+    if (pool === 'crypto') {
+      return {
+        market: 'crypto',
+        tickerOf: (seed) => `BINANCE:${seed.symbol}`,
+      }
+    }
+    return {
+      market: 'america',
+      tickerOf: (seed) => `${seed.exchange}:${seed.symbol}`,
+    }
+  }
+
+  function computeRating(
+    rsi: number,
+    maDev: number,
+    chg: number,
+  ): {
     label: string
     tone: 'bull' | 'neutral' | 'bear'
   } {
-    const score = (chg >= 1.5 ? 1 : chg <= -1.2 ? -1 : 0) + (maDev > 1.5 ? 1 : maDev < -1.5 ? -1 : 0) + (rsi > 56 ? 1 : rsi < 42 ? -1 : 0)
+    const score =
+      (chg >= 1.5 ? 1 : chg <= -1.2 ? -1 : 0) +
+      (maDev > 1.5 ? 1 : maDev < -1.5 ? -1 : 0) +
+      (rsi > 56 ? 1 : rsi < 42 ? -1 : 0)
     if (score >= 2) return { label: '强多', tone: 'bull' }
     if (score === 1) return { label: '偏多', tone: 'bull' }
     if (score <= -2) return { label: '偏空', tone: 'bear' }
     return { label: '中性', tone: 'neutral' }
   }
 
-  async function hydratePool(pool: PoolId): Promise<void> {
-    const dataSvc = props.runtime?.data
-    if (!dataSvc || hydrating.value) return
+  /**
+   * 单次 CORS-simple 批量扫描水合整个资产池，不占用图表 K 线连接器并发槽位，
+   * 并一次性原子提交快照，避免逐行回包导致列表反复跳动。
+   */
+  async function hydratePool(pool: PoolId, force = false): Promise<void> {
+    if (typeof fetch === 'undefined') return
+    const now = Date.now()
+    if (!force && hydratedAt[pool] && now - hydratedAt[pool] < HYDRATE_TTL_MS) return
+    hydrateAbort?.abort()
+    const controller = new AbortController()
+    hydrateAbort = controller
     hydrating.value = true
     const seeds = POOL_SEEDS[pool]
+    const { market, tickerOf } = scannerConfigForPool(pool)
+    const byTicker = new Map<string, SeedInstrument>()
+    const tickers: string[] = []
+    for (const seed of seeds) {
+      const ticker = tickerOf(seed)
+      byTicker.set(ticker, seed)
+      tickers.push(ticker)
+    }
     try {
-      await Promise.allSettled(
-        seeds.slice(0, 6).map(async (seed) => {
-          const res = await dataSvc.queryBarsWindow({
-            symbol: seed.symbol,
-            source: seed.source,
-            exchange: seed.exchange,
-            instrumentType: seed.instrumentType,
-            period: KLinePeriod.Daily,
-            adjustment: pool === 'cn' ? KLineAdjustment.Qfq : KLineAdjustment.None,
-            barAggregation: 'original',
-            limit: 24,
-          })
-          const bars = res.series.data
-          if (bars.length < 5) return
-          const closes = bars.map((b) => b.close)
-          const last = bars.at(-1)!
-          const prev = bars.at(-2)!
-          const price = last.close
-          const changePct = prev.close > 0 ? ((price - prev.close) / prev.close) * 100 : 0
-          const maSlice = closes.slice(-20)
-          const ma20 = maSlice.reduce((acc, v) => acc + v, 0) / maSlice.length
-          const ma20DevPct = ma20 > 0 ? ((price - ma20) / ma20) * 100 : 0
-          const vols = bars.map((b) => b.volume ?? 0).filter((v) => v > 0)
-          const avgVol = vols.length > 1 ? vols.slice(0, -1).reduce((a, b) => a + b, 0) / (vols.length - 1) : 1
-          const relVol = avgVol > 0 && last.volume ? last.volume / avgVol : 1
-          liveOverrides[seed.id] = {
-            price,
-            changePct,
-            rsi14: computeRsi14(closes),
-            ma20DevPct,
-            relVol,
-            sparkline: closes.slice(-20),
-          }
+      const response = await fetch(`https://scanner.tradingview.com/${market}/scan`, {
+        method: 'POST',
+        credentials: 'omit',
+        body: JSON.stringify({
+          symbols: { tickers, query: { types: [] } },
+          columns: ['close', 'change', 'Value.Traded', 'RSI', 'SMA20', 'relative_volume_10d_calc'],
         }),
-      )
+        signal: controller.signal,
+      })
+      if (!response.ok || controller.signal.aborted) return
+      const payload = (await response.json()) as {
+        data?: ReadonlyArray<{ s?: string; d?: ReadonlyArray<number | null> }>
+      }
+      if (controller.signal.aborted || !Array.isArray(payload.data)) return
+      const batchUpdates: Record<string, LiveSnapshot> = {}
+      for (const item of payload.data) {
+        const seed = item.s ? byTicker.get(item.s) : undefined
+        const cols = item.d
+        if (!seed || !Array.isArray(cols)) continue
+        const price = cols[0]
+        if (typeof price !== 'number' || !Number.isFinite(price) || price <= 0) continue
+        const changePct =
+          typeof cols[1] === 'number' && Number.isFinite(cols[1]) ? cols[1] : seed.baseChangePct
+        const traded =
+          typeof cols[2] === 'number' && Number.isFinite(cols[2])
+            ? formatTurnover(pool, cols[2])
+            : null
+        const rsi14 =
+          typeof cols[3] === 'number' && Number.isFinite(cols[3]) ? cols[3] : seed.baseRsi
+        const sma20 =
+          typeof cols[4] === 'number' && Number.isFinite(cols[4]) && cols[4] > 0 ? cols[4] : 0
+        const ma20DevPct = sma20 > 0 ? ((price - sma20) / sma20) * 100 : seed.baseMaDev
+        const relVol =
+          typeof cols[5] === 'number' && Number.isFinite(cols[5]) && cols[5] > 0
+            ? cols[5]
+            : Math.abs(changePct) >= 2
+              ? 1.45
+              : 1.05
+        batchUpdates[seed.id] = {
+          price,
+          changePct,
+          ...(traded ? { turnoverScore: traded.score, turnoverLabel: traded.label } : {}),
+          rsi14,
+          ma20DevPct,
+          relVol,
+          sparkline: buildSparkline(price, changePct, seed.weight),
+        }
+      }
+      if (Object.keys(batchUpdates).length > 0) {
+        if (pointerInBody.value && !force && lockedOrderIds.value === null) {
+          lockedOrderIds.value = filteredRows.value.map((r) => r.id)
+        }
+        Object.assign(liveOverrides, batchUpdates)
+        hydratedAt[pool] = Date.now()
+      }
+    } catch {
+      // 离线或受限网络下静默回退内置基准快照，不阻塞切票主链路。
     } finally {
-      hydrating.value = false
+      if (hydrateAbort === controller) {
+        hydrateAbort = null
+        hydrating.value = false
+      }
     }
   }
 
   watch(
     activePool,
     (pool) => {
+      lockedOrderIds.value = null
       void hydratePool(pool)
     },
     { immediate: true },
   )
+
+  watch([activeFactor, keyword, sortKey, sortAsc], () => {
+    lockedOrderIds.value = null
+  })
+
+  function onBodyPointerEnter(): void {
+    pointerInBody.value = true
+  }
+
+  function onBodyPointerLeave(): void {
+    pointerInBody.value = false
+    lockedOrderIds.value = null
+    if (hoverTimer !== null) {
+      clearTimeout(hoverTimer)
+      hoverTimer = null
+    }
+  }
 
   const poolRows = computed<ReadonlyArray<ScreenerRow>>(() =>
     POOL_SEEDS[activePool.value].map((seed) => {
       const live = liveOverrides[seed.id]
       const price = live?.price ?? seed.basePrice
       const changePct = live?.changePct ?? seed.baseChangePct
+      const turnoverScore = live?.turnoverScore ?? seed.turnoverScore
+      const turnoverLabel = live?.turnoverLabel ?? seed.turnoverLabel
       const rsi14 = live?.rsi14 ?? seed.baseRsi
       const ma20DevPct = live?.ma20DevPct ?? seed.baseMaDev
       const relVol = live?.relVol ?? (Math.abs(changePct) >= 2 ? 1.45 : 1.05)
-      const sparkline = live?.sparkline ?? buildSeedSparkline(seed)
+      const sparkline =
+        live?.sparkline ?? buildSparkline(seed.basePrice, seed.baseChangePct, seed.weight)
       const rating = computeRating(rsi14, ma20DevPct, changePct)
       return {
         ...seed,
         price,
         changePct,
+        turnoverScore,
+        turnoverLabel,
         rsi14,
         ma20DevPct,
         relVol,
@@ -644,6 +1554,11 @@
       if (preset === 'leaders') return row.changePct >= 1.8
       return true
     })
+    const locked = lockedOrderIds.value
+    if (locked && locked.length > 0) {
+      const orderMap = new Map(locked.map((id, idx) => [id, idx]))
+      return list.slice().sort((a, b) => (orderMap.get(a.id) ?? 999) - (orderMap.get(b.id) ?? 999))
+    }
     const key = sortKey.value
     const dir = sortAsc.value ? 1 : -1
     return list.slice().sort((a, b) => (a[key] - b[key]) * dir)
@@ -755,33 +1670,165 @@
     sortAsc.value = false
   }
 
-  function selectRow(row: ScreenerRow): void {
-    emit('select-symbol', {
-      id: row.id,
-      symbol: row.symbol,
-      name: row.name,
-      source: row.source,
-      exchange: row.exchange,
-      instrumentType: row.instrumentType,
-      logoUrl: resolveKnownBrandLogoUrl(row.symbol),
-      capabilities: {
+  function capabilitiesForSeed(seed: SeedInstrument): InstrumentCapabilities {
+    if (seed.source === 'gotdx') {
+      return {
         bars: {
           periods: [
+            KLinePeriod.Min1,
             KLinePeriod.Min5,
             KLinePeriod.Min15,
+            KLinePeriod.Min30,
+            KLinePeriod.Min60,
+            KLinePeriod.Daily,
+            KLinePeriod.Weekly,
+            KLinePeriod.Monthly,
+            KLinePeriod.Quarterly,
+            KLinePeriod.Yearly,
+          ],
+          adjustments: [KLineAdjustment.Qfq, KLineAdjustment.Hfq, KLineAdjustment.None],
+          maxBarsPerRequest: 798,
+        },
+        timeShare: true,
+        timeShareRange: { maxTradingDays: 20 },
+        liveBars: true,
+      }
+    }
+    if (seed.source === 'binance') {
+      return {
+        bars: {
+          periods: [
+            KLinePeriod.Min1,
+            KLinePeriod.Min5,
+            KLinePeriod.Min15,
+            KLinePeriod.Min30,
             KLinePeriod.Min60,
             KLinePeriod.Hour4,
             KLinePeriod.Daily,
             KLinePeriod.Weekly,
             KLinePeriod.Monthly,
           ],
-          adjustments:
-            row.source === 'gotdx'
-              ? [KLineAdjustment.Qfq, KLineAdjustment.Hfq, KLineAdjustment.None]
-              : [KLineAdjustment.None],
+          adjustments: [KLineAdjustment.None],
         },
+        liveBars: true,
+      }
+    }
+    return {
+      bars: {
+        periods: [
+          KLinePeriod.Min1,
+          KLinePeriod.Min5,
+          KLinePeriod.Min15,
+          KLinePeriod.Min30,
+          KLinePeriod.Min60,
+          KLinePeriod.Daily,
+          KLinePeriod.Weekly,
+          KLinePeriod.Monthly,
+        ],
+        adjustments: [KLineAdjustment.Qfq, KLineAdjustment.None],
       },
-    })
+      liveBars: true,
+    }
+  }
+
+  function toInstrumentDescriptor(seed: SeedInstrument): SearchableSymbol {
+    const logoUrl = resolveKnownBrandLogoUrl(seed.symbol)
+    if (seed.source === 'gotdx') {
+      return {
+        id: seed.id,
+        symbol: seed.symbol,
+        name: seed.name,
+        source: 'gotdx',
+        exchange: seed.exchange,
+        instrumentType: InstrumentType.Stock,
+        sessionId: 'CN',
+        currency: 'CNY',
+        providerRef: { kind: 'stock', market: seed.exchange === 'SH' ? 1 : 0 },
+        ...(logoUrl ? { logoUrl } : {}),
+        capabilities: capabilitiesForSeed(seed),
+      }
+    }
+    if (seed.source === 'binance') {
+      return {
+        id: seed.id,
+        symbol: seed.symbol,
+        name: seed.name,
+        source: 'binance',
+        exchange: 'BINANCE',
+        instrumentType: InstrumentType.Crypto,
+        sessionId: 'BINANCE_SPOT',
+        currency: 'USDT',
+        providerRef: { market: 'spot', symbol: seed.symbol },
+        ...(logoUrl ? { logoUrl } : {}),
+        capabilities: capabilitiesForSeed(seed),
+      }
+    }
+    return {
+      id: seed.id,
+      symbol: seed.symbol,
+      name: seed.name,
+      source: 'tradingview',
+      exchange: seed.exchange,
+      instrumentType: InstrumentType.Unknown,
+      sessionId: 'US',
+      currency: 'USD',
+      providerRef: { exchange: seed.exchange, symbol: seed.symbol },
+      ...(logoUrl ? { logoUrl } : {}),
+      capabilities: capabilitiesForSeed(seed),
+    }
+  }
+
+  function schedulePrefetch(seed: SeedInstrument): void {
+    if (props.activeSymbol === seed.symbol) return
+    if (hoverTimer !== null) clearTimeout(hoverTimer)
+    hoverTimer = setTimeout(() => {
+      hoverTimer = null
+      const dataSvc = props.runtime?.data
+      if (!dataSvc) return
+      const descriptor = toInstrumentDescriptor(seed)
+      const supportedPeriods = descriptor.capabilities.bars?.periods ?? []
+      const rawPeriod = props.activePeriod
+      const effectivePeriod =
+        rawPeriod && isKLinePeriod(rawPeriod) && supportedPeriods.includes(rawPeriod)
+          ? rawPeriod
+          : supportedPeriods.includes(KLinePeriod.Daily)
+            ? KLinePeriod.Daily
+            : supportedPeriods[0]
+      if (!effectivePeriod) return
+      const supportedAdjusts = descriptor.capabilities.bars?.adjustments ?? [KLineAdjustment.None]
+      const rawAdjust = props.activeAdjust
+      const effectiveAdjust =
+        rawAdjust && isKLineAdjustment(rawAdjust) && supportedAdjusts.includes(rawAdjust)
+          ? rawAdjust
+          : (supportedAdjusts[0] ?? KLineAdjustment.None)
+      const key = `${descriptor.id}:${effectivePeriod}:${effectiveAdjust}`
+      if (prefetchedKeys.has(key)) return
+      prefetchedKeys.add(key)
+      void dataSvc
+        .queryBars({
+          source: descriptor.source,
+          instrument: descriptor,
+          symbol: descriptor.symbol,
+          exchange: descriptor.exchange,
+          instrumentType: descriptor.instrumentType,
+          period: effectivePeriod,
+          adjustment: effectiveAdjust,
+          barAggregation: 'original',
+          limit: PREFETCH_BAR_LIMIT,
+        })
+        .catch(() => {
+          prefetchedKeys.delete(key)
+        })
+    }, 75)
+  }
+
+  function selectRow(row: ScreenerRow): void {
+    if (hoverTimer !== null) {
+      clearTimeout(hoverTimer)
+      hoverTimer = null
+    }
+    hydrateAbort?.abort()
+    emit('select-symbol', toInstrumentDescriptor(row))
   }
 
   function sparkPoints(values: ReadonlyArray<number>): string {
@@ -847,6 +1894,12 @@
 
   onBeforeUnmount(() => {
     stopResize()
+    if (hoverTimer !== null) {
+      clearTimeout(hoverTimer)
+      hoverTimer = null
+    }
+    hydrateAbort?.abort()
+    hydrateAbort = null
     resizeObserver?.disconnect()
     resizeObserver = null
   })
@@ -1098,6 +2151,14 @@
     outline: none;
   }
 
+  .screener-row.is-selected {
+    background: color-mix(in srgb, var(--klc-color-ui-accent) 10%, transparent);
+  }
+
+  .screener-row.is-switching {
+    background: color-mix(in srgb, var(--klc-color-ui-accent) 14%, transparent);
+  }
+
   .screener-ident {
     display: inline-flex;
     align-items: center;
@@ -1108,10 +2169,26 @@
     color: var(--klc-color-ui-text);
   }
 
-  .screener-ident__code {
+  .screener-ident__sub {
     color: var(--klc-color-ui-muted);
-    font-family: var(--klc-font-family-mono);
     font-size: var(--klc-text-label-12-font-size, 11px);
+  }
+
+  .screener-ident__sub.is-code {
+    font-family: var(--klc-font-family-mono);
+  }
+
+  .screener-ident__spinner {
+    width: 12px;
+    height: 12px;
+    color: var(--klc-color-ui-accent);
+    animation: screener-spin 720ms linear infinite;
+  }
+
+  @keyframes screener-spin {
+    to {
+      transform: rotate(360deg);
+    }
   }
 
   .screener-sector-cell {
@@ -1231,7 +2308,9 @@
   }
 
   .treemap-cell:hover,
-  .treemap-cell:focus-visible {
+  .treemap-cell:focus-visible,
+  .treemap-cell.is-selected,
+  .treemap-cell.is-switching {
     box-shadow: inset 0 0 0 1.5px var(--klc-color-crosshair-label-text, var(--klc-color-ui-text));
     outline: none;
     z-index: var(--klc-z-index-sticky);

@@ -392,6 +392,10 @@
           <MarketScreenerDrawer
             v-if="bottomDrawer === 'screener'"
             :runtime="props.runtime"
+            :active-symbol="currentSymbolCode"
+            :pending-symbol="pendingSwitchSymbol"
+            :active-period="kLineLevel"
+            :active-adjust="kLineAdjust"
             @select-symbol="onScreenerSelectSymbol"
             @close="bottomDrawer = 'none'"
           />
@@ -861,6 +865,8 @@
   // Local feedback describes rejected/pending UI commands, not a copy of Core loading state.
   const localSymbolStatus = ref<'loading' | 'error' | null>(null)
   const localSymbolError = ref<string | null>(null)
+  const pendingSwitchSymbol = ref<string | null>(null)
+  let switchSeq = 0
   const symbolStatus = computed(
     () =>
       localSymbolStatus.value ??
@@ -876,6 +882,7 @@
   watch(
     [data, dataLoading, dataError],
     () => {
+      if (pendingSwitchSymbol.value !== null) return
       localSymbolStatus.value = null
       localSymbolError.value = null
     },
@@ -955,15 +962,30 @@
     ) {
       return
     }
+    const seq = ++switchSeq
+    pendingSwitchSymbol.value = item.symbol
     localSymbolStatus.value = 'loading'
     localSymbolError.value = null
     try {
-      switchChartSymbol(ctrl, item, {
+      void switchChartSymbol(ctrl, item, {
         period: kLineLevel.value,
         adjust: kLineAdjust.value,
         bounds: props.symbols?.[0],
       })
+        .catch((error: unknown) => {
+          if (seq !== switchSeq) return
+          localSymbolStatus.value = 'error'
+          localSymbolError.value = formatUnsupportedSymbolMessage(item, error)
+        })
+        .finally(() => {
+          if (seq !== switchSeq) return
+          pendingSwitchSymbol.value = null
+          if (localSymbolStatus.value === 'loading') {
+            localSymbolStatus.value = null
+          }
+        })
     } catch (error) {
+      pendingSwitchSymbol.value = null
       localSymbolStatus.value = 'error'
       localSymbolError.value = formatUnsupportedSymbolMessage(item, error)
     }
@@ -1112,9 +1134,7 @@
   function onKLineShapeChange(shape: NonNullable<ChartSettings['klineShape']>): void {
     handleSettingsChange({ ...liveSettings.value, klineShape: shape })
   }
-  function onVolumeProfileModeChange(
-    mode: NonNullable<ChartSettings['volumeProfileMode']>,
-  ): void {
+  function onVolumeProfileModeChange(mode: NonNullable<ChartSettings['volumeProfileMode']>): void {
     handleSettingsChange({ ...liveSettings.value, volumeProfileMode: mode })
   }
 
@@ -1211,8 +1231,7 @@
 
   function secondaryDefaultPeriod(cellIdx: number): KLinePeriod {
     return (
-      SECONDARY_DEFAULT_PERIODS[cellIdx % SECONDARY_DEFAULT_PERIODS.length] ??
-      KLinePeriod.Min60
+      SECONDARY_DEFAULT_PERIODS[cellIdx % SECONDARY_DEFAULT_PERIODS.length] ?? KLinePeriod.Min60
     )
   }
 
@@ -1238,7 +1257,11 @@
     if (!multiGrid.sync.value.symbol && activeId !== 'cell-0') {
       const targetCtrl = secondaryControllers.get(activeId)
       if (targetCtrl) {
-        switchChartSymbol(targetCtrl, item)
+        const seq = ++switchSeq
+        pendingSwitchSymbol.value = item.symbol
+        void switchChartSymbol(targetCtrl, item).finally(() => {
+          if (seq === switchSeq) pendingSwitchSymbol.value = null
+        })
         return
       }
     }

@@ -368,7 +368,7 @@
     position: absolute;
     inset: 0;
     pointer-events: none;
-    z-index: var(--klc-z-index-chart-overlay);
+    z-index: var(--klc-z-index-popover, 1010);
   }
 
   .bar-replay-selector {
@@ -390,7 +390,7 @@
 
   .bar-replay-scissor__tag {
     position: absolute;
-    top: var(--klc-space-12, 12px);
+    bottom: var(--klc-space-32, 32px);
     left: var(--klc-space-6, 6px);
     padding: var(--klc-space-2, 2px) var(--klc-space-8, 8px);
     border-radius: var(--klc-radius-sm, 4px);
@@ -405,7 +405,7 @@
   .bar-replay-dock {
     position: absolute;
     left: 50%;
-    bottom: var(--klc-space-32, 32px);
+    top: var(--klc-space-8, 8px);
     transform: translateX(-50%);
     display: inline-flex;
     align-items: center;

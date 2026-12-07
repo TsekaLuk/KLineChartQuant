@@ -772,8 +772,7 @@
 
   .left-toolbar__button.active {
     border-color: transparent;
-    background: var(--klc-color-ui-card);
-    box-shadow: var(--klc-elevation-1);
+    background: var(--klc-color-ui-selected);
     color: var(--klc-color-ui-text);
   }
 

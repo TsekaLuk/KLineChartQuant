@@ -485,8 +485,7 @@
     --klc-icon-feedback-color: currentColor;
     --klc-icon-feedback-hover-color: currentColor;
     border-color: transparent;
-    background: var(--klc-color-ui-card);
-    box-shadow: var(--klc-elevation-1);
+    background: var(--klc-color-ui-selected);
     color: var(--klc-color-ui-text);
   }
 

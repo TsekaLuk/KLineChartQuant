@@ -55,14 +55,15 @@
   /* 悬浮在输入区上沿的胶囊条：自身透明、宽度随内容收缩，空白处不属于这一层。
      共享几何（内边距、胶囊高度）来自 .agent-workspace 的局部变量。 */
   .context-bar {
-    --agent-control-radius: var(--klc-radius-sm, 6px);
+    --agent-control-radius: var(--klc-radius-xs, 4px);
+    --agent-chip-height: 24px;
 
     min-width: 0;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: calc(var(--klc-space-4, 4px) + var(--klc-space-2, 2px));
-    padding: var(--agent-bar-pad, 8px) var(--agent-gutter, 12px);
+    gap: var(--klc-space-4, 4px);
+    padding: calc(var(--klc-space-4, 4px) + var(--klc-space-2, 2px)) var(--agent-gutter, 12px);
     color: var(--klc-color-ui-text-soft);
     font-size: var(--klc-text-12-font-size, 12px);
     line-height: var(--klc-text-12-line-height, 16px);

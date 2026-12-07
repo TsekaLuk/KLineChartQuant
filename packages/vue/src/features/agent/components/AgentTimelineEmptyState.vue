@@ -8,7 +8,6 @@
         v-for="prompt in prompts"
         :key="prompt"
         type="button"
-        class="agent-raised-surface"
         @click="emit('prompt', prompt)"
       >
         <span>{{ prompt }}</span>
@@ -22,7 +21,6 @@
   import { computed } from 'vue'
   import { IconArrowUpRight } from '@vue-src/icons/index.js'
   import { type AgentLocale, getAgentCopy } from '../agent-copy/index.js'
-  import './agent-surface.css'
 
   const props = defineProps<{ locale: AgentLocale }>()
   const emit = defineEmits<{ prompt: [prompt: string] }>()
@@ -64,29 +62,34 @@
   }
 
   .empty-state__prompts {
-    --agent-control-radius: var(--klc-radius-sm, 6px);
-
-    width: min(100%, 304px);
+    width: min(100%, 296px);
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    gap: calc(var(--klc-space-4, 4px) + var(--klc-space-2, 2px));
+    gap: var(--klc-space-4, 4px);
   }
 
   .empty-state__prompts button {
     width: 100%;
-    min-height: 34px;
+    min-height: 32px;
     box-sizing: border-box;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: var(--klc-space-8, 8px);
-    padding: calc(var(--klc-space-4, 4px) + var(--klc-space-2, 2px)) var(--klc-space-12, 12px);
-    color: var(--klc-color-ui-text);
+    padding: var(--klc-space-4, 4px) calc(var(--klc-space-8, 8px) + var(--klc-space-2, 2px));
+    border: 0;
+    border-radius: var(--klc-radius-sm, 6px);
+    background: color-mix(in srgb, var(--klc-color-ui-text) 3.5%, transparent);
+    box-shadow: none;
+    color: var(--klc-color-ui-muted);
     font: inherit;
     font-size: var(--klc-text-12-font-size, 12px);
     text-align: left;
     cursor: pointer;
+    transition:
+      background-color var(--klc-motion-dur-fast) var(--klc-motion-ease-standard),
+      color var(--klc-motion-dur-fast) var(--klc-motion-ease-standard);
   }
 
   .empty-state__prompts button :deep(svg) {
@@ -101,14 +104,13 @@
 
   .empty-state__prompts button:hover,
   .empty-state__prompts button:focus-visible {
-    background-image: linear-gradient(var(--klc-color-ui-hover), var(--klc-color-ui-hover));
+    background: var(--klc-color-ui-hover);
+    color: var(--klc-color-ui-text);
     outline: none;
   }
 
   .empty-state__prompts button:focus-visible {
-    box-shadow:
-      var(--klc-elevation-raised),
-      0 0 0 2px var(--klc-color-ui-focus-ring);
+    box-shadow: inset 0 0 0 1px var(--klc-color-ui-border-strong);
   }
 
   .empty-state__prompts button:hover :deep(svg),

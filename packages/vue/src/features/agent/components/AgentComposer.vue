@@ -221,11 +221,12 @@
     flex-direction: column;
     min-width: 0;
     margin: 0 var(--agent-gutter, 12px);
-    /* 底色、圆角、无框线微抬升边缘与深色薄光来自 .agent-raised-surface。 */
+    transition: box-shadow var(--klc-motion-dur-fast) var(--klc-motion-ease-standard);
+    /* 零厚度纯平面嵌合底色与圆角来自 .agent-raised-surface。 */
   }
 
   .composer__input:focus-within {
-    box-shadow: var(--klc-elevation-hairline), var(--klc-elevation-2);
+    box-shadow: inset 0 0 0 1px var(--klc-color-ui-border-strong);
   }
 
   /* BaseTextarea 负责自增高（field-sizing）与无拖拽手柄；这里只定制外观。

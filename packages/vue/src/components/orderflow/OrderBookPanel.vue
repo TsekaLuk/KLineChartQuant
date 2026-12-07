@@ -175,7 +175,7 @@
   import { useToast } from '@vue-src/composables/toast/useToast.js'
   import SidePanelHeader from '@vue-src/features/side-panel/SidePanelHeader.vue'
   import { computed, onBeforeUnmount, ref, shallowRef, toRef, watch } from 'vue'
-  import IconTablerBook2 from '~icons/tabler/book-2'
+  import { IconBook2 as IconTablerBook2 } from '@vue-src/icons/index.js'
 
   type TabId = 'book' | 'tape' | 'cvd'
   interface BookRow {

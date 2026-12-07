@@ -1,102 +1,13 @@
-<!-- K 线形态与筹码轮廓选择：触发器与菜单项均以几何矢量图标领航，消除纯文字堆叠。 -->
+<!-- K 线形态与筹码轮廓选择：触发器与菜单项统一采用原生 18×18 KCQ Hairline Precision 几何矢量图标。 -->
 <template>
   <DropMenu :label="settingLabel" :groups="groups" tooltip-placement="bottom" @select="select">
     <template #trigger>
-      <svg class="kline-shape-glyph" viewBox="0 0 16 16" aria-hidden="true">
-        <template v-if="modelValue === 'hollow-candlestick'">
-          <path d="M5 2v2m0 8v2M3.5 4h3v8h-3zM11 3v3m0 5v3M9.5 6h3v5h-3z" fill="none" stroke="currentColor" stroke-width="1.25" />
-        </template>
-        <template v-else-if="modelValue === 'heikin-ashi'">
-          <path d="M4.5 2v12M3 5h3v5H3zM11.5 1.5v13M10 3.5h3v7h-3z" fill="currentColor" fill-opacity="0.32" stroke="currentColor" stroke-width="1.2" />
-        </template>
-        <template v-else-if="modelValue === 'renko'">
-          <rect x="2" y="9.5" width="3.8" height="3.8" rx="0.5" fill="none" stroke="currentColor" stroke-width="1.25" />
-          <rect x="6.1" y="5.7" width="3.8" height="3.8" rx="0.5" fill="none" stroke="currentColor" stroke-width="1.25" />
-          <rect x="10.2" y="2" width="3.8" height="3.8" rx="0.5" fill="currentColor" fill-opacity="0.35" stroke="currentColor" stroke-width="1.25" />
-        </template>
-        <template v-else-if="modelValue === 'ohlc-bar' || modelValue === 'high-low'">
-          <path d="M5 2v12M2.5 9H5m0-4h2.5M11 3v10M8.5 6H11m0 4h2.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
-        </template>
-        <template v-else-if="modelValue === 'line'">
-          <path d="M1.5 11.5 5.5 7l3.5 2.8 5.5-6.3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
-        </template>
-        <template v-else-if="modelValue === 'area'">
-          <path d="M1.5 11.5 5.5 7l3.5 2.8 5.5-6.3V13.5h-13z" fill="currentColor" fill-opacity="0.22" />
-          <path d="M1.5 11.5 5.5 7l3.5 2.8 5.5-6.3" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" />
-        </template>
-        <template v-else>
-          <line x1="5" y1="2" x2="5" y2="14" stroke="currentColor" stroke-width="1.25" />
-          <rect x="3.4" y="4.5" width="3.2" height="6.5" rx="0.5" fill="currentColor" />
-          <line x1="11" y1="2.5" x2="11" y2="13.5" stroke="currentColor" stroke-width="1.25" />
-          <rect x="9.4" y="5.5" width="3.2" height="5" rx="0.5" fill="none" stroke="currentColor" stroke-width="1.25" />
-        </template>
-      </svg>
+      <component :is="selectedShapeIcon" class="kline-shape-glyph" aria-hidden="true" />
       <span class="selection-menu__value">{{ selectedLabel }}</span>
       <span v-if="volumeProfileMode && volumeProfileMode !== 'off'" class="kline-shape-profile-pill">
         {{ volumeProfileMode.toUpperCase() }}
       </span>
       <IconChevronDown class="selection-menu__chevron" aria-hidden="true" />
-    </template>
-
-    <template #item="{ group, item, select: pick }">
-      <button
-        type="button"
-        role="menuitemradio"
-        :aria-checked="item.checked"
-        :disabled="item.disabled"
-        class="drop-menu__item-main"
-        @click="pick"
-      >
-        <svg class="kline-shape-glyph" viewBox="0 0 16 16" aria-hidden="true">
-          <template v-if="group.id === PROFILE_MODE_SETTING_KEY">
-            <template v-if="item.id === 'off'">
-              <circle cx="8" cy="8" r="5.2" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.65" />
-              <line x1="4.5" y1="11.5" x2="11.5" y2="4.5" stroke="currentColor" stroke-width="1.2" opacity="0.65" />
-            </template>
-            <template v-else-if="item.id === 'tpo'">
-              <rect x="2.5" y="3" width="3" height="2.2" rx="0.4" fill="currentColor" />
-              <rect x="6.5" y="3" width="3" height="2.2" rx="0.4" fill="currentColor" opacity="0.65" />
-              <rect x="2.5" y="6.8" width="3" height="2.2" rx="0.4" fill="currentColor" />
-              <rect x="6.5" y="6.8" width="3" height="2.2" rx="0.4" fill="currentColor" />
-              <rect x="10.5" y="6.8" width="3" height="2.2" rx="0.4" fill="currentColor" />
-              <rect x="2.5" y="10.6" width="3" height="2.2" rx="0.4" fill="currentColor" opacity="0.65" />
-            </template>
-            <template v-else>
-              <rect x="6" y="2.5" width="7.5" height="2.2" rx="0.4" fill="currentColor" opacity="0.55" />
-              <rect x="2.5" y="6.8" width="11" height="2.4" rx="0.4" fill="currentColor" />
-              <rect x="5" y="11.1" width="8.5" height="2.2" rx="0.4" fill="currentColor" opacity="0.7" />
-            </template>
-          </template>
-          <template v-else-if="item.id === 'hollow-candlestick'">
-            <path d="M5 2v2m0 8v2M3.5 4h3v8h-3zM11 3v3m0 5v3M9.5 6h3v5h-3z" fill="none" stroke="currentColor" stroke-width="1.25" />
-          </template>
-          <template v-else-if="item.id === 'heikin-ashi'">
-            <path d="M4.5 2v12M3 5h3v5H3zM11.5 1.5v13M10 3.5h3v7h-3z" fill="currentColor" fill-opacity="0.32" stroke="currentColor" stroke-width="1.2" />
-          </template>
-          <template v-else-if="item.id === 'renko'">
-            <rect x="2" y="9.5" width="3.8" height="3.8" rx="0.5" fill="none" stroke="currentColor" stroke-width="1.25" />
-            <rect x="6.1" y="5.7" width="3.8" height="3.8" rx="0.5" fill="none" stroke="currentColor" stroke-width="1.25" />
-            <rect x="10.2" y="2" width="3.8" height="3.8" rx="0.5" fill="currentColor" fill-opacity="0.35" stroke="currentColor" stroke-width="1.25" />
-          </template>
-          <template v-else-if="item.id === 'ohlc-bar' || item.id === 'high-low'">
-            <path d="M5 2v12M2.5 9H5m0-4h2.5M11 3v10M8.5 6H11m0 4h2.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
-          </template>
-          <template v-else-if="item.id === 'line'">
-            <path d="M1.5 11.5 5.5 7l3.5 2.8 5.5-6.3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
-          </template>
-          <template v-else-if="item.id === 'area'">
-            <path d="M1.5 11.5 5.5 7l3.5 2.8 5.5-6.3V13.5h-13z" fill="currentColor" fill-opacity="0.22" />
-            <path d="M1.5 11.5 5.5 7l3.5 2.8 5.5-6.3" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" />
-          </template>
-          <template v-else>
-            <line x1="5" y1="2" x2="5" y2="14" stroke="currentColor" stroke-width="1.25" />
-            <rect x="3.4" y="4.5" width="3.2" height="6.5" rx="0.5" fill="currentColor" />
-            <line x1="11" y1="2.5" x2="11" y2="13.5" stroke="currentColor" stroke-width="1.25" />
-            <rect x="9.4" y="5.5" width="3.2" height="5" rx="0.5" fill="none" stroke="currentColor" stroke-width="1.25" />
-          </template>
-        </svg>
-        <span>{{ item.label }}</span>
-      </button>
     </template>
   </DropMenu>
 </template>
@@ -106,8 +17,16 @@
 
   import { type ChartSettings, DEFAULT_SETTINGS } from '@363045841yyt/klinechart-core/config'
   import DropMenu, { type DropMenuGroup } from '@vue-src/components/common/menu/DropMenu.vue'
+  import {
+    getKlcIconComponent,
+    IconCandlestick,
+    IconChevronDown,
+    IconProfileOff,
+    IconProfileSvp,
+    IconProfileTpo,
+    IconProfileVrvp,
+  } from '@vue-src/icons/index.js'
   import { computed } from 'vue'
-  import IconChevronDown from '~icons/tabler/chevron-down'
 
   type KLineShape = NonNullable<ChartSettings['klineShape']>
   type ProfileMode = NonNullable<ChartSettings['volumeProfileMode']>
@@ -140,6 +59,20 @@
   const settingLabel = klineShapeSetting?.label ?? ''
   const options = klineShapeSetting?.options ?? []
   const profileOptions = profileModeSetting?.options ?? []
+
+  function resolveShapeIcon(shape: string) {
+    return getKlcIconComponent(shape) ?? IconCandlestick
+  }
+
+  function resolveProfileIcon(mode: string) {
+    if (mode === 'off') return IconProfileOff
+    if (mode === 'svp') return IconProfileSvp
+    if (mode === 'tpo') return IconProfileTpo
+    return IconProfileVrvp
+  }
+
+  const selectedShapeIcon = computed(() => resolveShapeIcon(props.modelValue))
+
   const groups = computed<DropMenuGroup[]>(() => [
     {
       id: KLINE_SHAPE_SETTING_KEY,
@@ -147,6 +80,7 @@
       items: options.map((option) => ({
         id: option.value,
         label: option.label,
+        icon: resolveShapeIcon(option.value),
         disabled: props.disabledValues.includes(option.value),
         checked: option.value === props.modelValue,
         selection: 'radio',
@@ -160,6 +94,7 @@
             items: profileOptions.map((option) => ({
               id: option.value,
               label: option.label,
+              icon: resolveProfileIcon(option.value),
               checked: option.value === props.volumeProfileMode,
               selection: 'radio' as const,
             })),
@@ -183,10 +118,9 @@
 
 <style scoped>
   .kline-shape-glyph {
-    width: 15px;
-    height: 15px;
+    width: 18px;
+    height: 18px;
     flex: 0 0 auto;
-    opacity: 0.88;
   }
 
   .kline-shape-profile-pill {

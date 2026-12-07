@@ -40,10 +40,7 @@
 
   import BaseTooltip from '@vue-src/components/common/overlay/BaseTooltip.vue'
   import { computed } from 'vue'
-  import IconAlertTriangle from '~icons/tabler/alert-triangle'
-  import IconCheck from '~icons/tabler/check'
-  import IconCopy from '~icons/tabler/copy'
-  import IconRefresh from '~icons/tabler/refresh'
+  import { IconAlertTriangle, IconCheck, IconCopy, IconRefresh } from '@vue-src/icons/index.js'
   import type {
     EntryId,
     EntryRecord,

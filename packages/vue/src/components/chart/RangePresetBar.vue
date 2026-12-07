@@ -79,7 +79,7 @@
   import BasePopover from '@vue-src/components/common/overlay/BasePopover.vue'
   import BaseTooltip from '@vue-src/components/common/overlay/BaseTooltip.vue'
   import { computed, ref, toRef, useId } from 'vue'
-  import IconTablerCalendarSearch from '~icons/tabler/calendar-search'
+  import { IconCalendarSearch as IconTablerCalendarSearch } from '@vue-src/icons/index.js'
   import {
     type RangePresetsController,
     useRangePresets,

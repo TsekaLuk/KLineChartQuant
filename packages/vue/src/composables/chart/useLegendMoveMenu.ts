@@ -10,10 +10,7 @@ import type {
 import { INSTANCE_MOVE_KIND } from '@363045841yyt/klinechart-core/controllers'
 import type { DropMenuGroup } from '@vue-src/components/common/menu/DropMenu.vue'
 import { type Component, computed, type Ref, shallowRef } from 'vue'
-import IconTablerArrowBarDown from '~icons/tabler/arrow-bar-down'
-import IconTablerArrowBarUp from '~icons/tabler/arrow-bar-up'
-import IconTablerChartLine from '~icons/tabler/chart-line'
-import IconTablerLayoutGrid from '~icons/tabler/layout-grid'
+import { IconArrowBarDown as IconTablerArrowBarDown, IconArrowBarUp as IconTablerArrowBarUp, IconChartLine as IconTablerChartLine, IconLayoutGrid as IconTablerLayoutGrid } from '@vue-src/icons/index.js'
 
 type MoveOption = LegendMoveRequest['options'][number]
 type MoveTarget = MoveOption['target']

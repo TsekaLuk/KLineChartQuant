@@ -52,8 +52,7 @@
   import BaseIconButton from '@vue-src/components/common/button/BaseIconButton.vue'
   import type { ChartAlertLine } from '@vue-src/composables/alerts/useChartAlerts.js'
   import { useTemplateRef } from 'vue'
-  import IconTablerBell from '~icons/tabler/bell'
-  import IconTablerX from '~icons/tabler/x'
+  import { IconBell as IconTablerBell, IconX as IconTablerX } from '@vue-src/icons/index.js'
 
   defineProps<{ lines: readonly ChartAlertLine[] }>()
   const emit = defineEmits<{

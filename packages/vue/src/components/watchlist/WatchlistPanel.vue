@@ -120,8 +120,7 @@
   } from '@vue-src/composables/watchlist/watchlistQuoteFormat.js'
   import SidePanelHeader from '@vue-src/features/side-panel/SidePanelHeader.vue'
   import { computed, ref, watch } from 'vue'
-  import IconChevronDown from '~icons/tabler/chevron-down'
-  import IconX from '~icons/tabler/x'
+  import { IconChevronDown, IconX } from '@vue-src/icons/index.js'
 
   const emit = defineEmits<{ select: [item: SearchableSymbol] }>()
 

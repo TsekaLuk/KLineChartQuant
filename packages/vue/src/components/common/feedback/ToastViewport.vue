@@ -60,7 +60,7 @@
   import { supportsPopover } from '@vue-src/composables/overlay/platform.js'
   import { type ToastItem, useToastStore } from '@vue-src/composables/toast/useToast.js'
   import { computed, nextTick, onBeforeUnmount, onMounted, useId, useTemplateRef, watch } from 'vue'
-  import IconX from '~icons/tabler/x'
+  import { IconX } from '@vue-src/icons/index.js'
 
   const props = withDefaults(
     defineProps<{

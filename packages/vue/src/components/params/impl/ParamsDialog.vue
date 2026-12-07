@@ -54,7 +54,7 @@
   import BaseModal from '@vue-src/components/common/dialog/BaseModal.vue'
   import BaseTooltip from '@vue-src/components/common/overlay/BaseTooltip.vue'
   import { computed } from 'vue'
-  import IconTablerHelpCircle from '~icons/tabler/help-circle'
+  import { IconHelpCircle as IconTablerHelpCircle } from '@vue-src/icons/index.js'
   import type { ParamsDialogProps, ParamValues } from '../types.js'
   import ParamItem from './ParamItem.vue'
   import { useParams } from './useParams.js'

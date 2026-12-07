@@ -181,12 +181,7 @@
   import type { SymbolSearchFn } from '@vue-src/composables/symbol/useSymbolSearch.js'
   import SidePanelHeader from '@vue-src/features/side-panel/SidePanelHeader.vue'
   import { computed, ref, toRef, watch } from 'vue'
-  import IconTablerAlertTriangle from '~icons/tabler/alert-triangle'
-  import IconChevronDown from '~icons/tabler/chevron-down'
-  import IconTablerFileCode from '~icons/tabler/file-code'
-  import IconTablerSettings from '~icons/tabler/settings'
-  import IconTablerTemplate from '~icons/tabler/template'
-  import IconTablerTrash from '~icons/tabler/trash'
+  import { IconAlertTriangle as IconTablerAlertTriangle, IconChevronDown, IconFileCode as IconTablerFileCode, IconSettings as IconTablerSettings, IconTemplate as IconTablerTemplate, IconTrash as IconTablerTrash } from '@vue-src/icons/index.js'
 
   const props = defineProps<{
     controller: ChartController | null

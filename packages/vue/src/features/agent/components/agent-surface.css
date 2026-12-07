@@ -14,6 +14,7 @@
   border-radius: var(--agent-control-radius, var(--klc-radius-md, 8px));
   background-color: var(--klc-color-ui-card);
   box-shadow: var(--klc-elevation-raised);
+  transition: box-shadow var(--klc-motion-dur-fast) var(--klc-motion-ease-standard);
 }
 
 /* 深色顶部 2% 薄光：同一材质在深色下统一加，不按控件大小挑。 */

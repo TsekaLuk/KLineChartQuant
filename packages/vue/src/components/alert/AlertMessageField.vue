@@ -44,7 +44,7 @@
   import BaseTextarea from '@vue-src/components/common/form/BaseTextarea.vue'
   import DropMenu, { type DropMenuGroup } from '@vue-src/components/common/menu/DropMenu.vue'
   import { computed, useTemplateRef } from 'vue'
-  import IconChevronDown from '~icons/tabler/chevron-down'
+  import { IconChevronDown } from '@vue-src/icons/index.js'
 
   const props = defineProps<{
     readonly placeholders: readonly AlertPlaceholder[]

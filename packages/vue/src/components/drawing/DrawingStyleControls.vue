@@ -39,7 +39,7 @@
   import BaseTooltip from '@vue-src/components/common/overlay/BaseTooltip.vue'
   import DropMenu, { type DropMenuGroup } from '@vue-src/components/common/menu/DropMenu.vue'
   import { computed } from 'vue'
-  import IconChevronDown from '~icons/tabler/chevron-down'
+  import { IconChevronDown } from '@vue-src/icons/index.js'
 
   const props = defineProps<{
     drawings: ReadonlyArray<DrawingObject>

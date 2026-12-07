@@ -99,8 +99,7 @@
   import { useControllerSignal } from '@vue-src/composables/chart/useControllerSignal.js'
   import type { CrosshairTimestampBroadcast } from '@vue-src/features/multi-chart/multiChartGrid.js'
   import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-  import IconTablerMaximize from '~icons/tabler/maximize'
-  import IconTablerMinimize from '~icons/tabler/minimize'
+  import { IconMaximize as IconTablerMaximize, IconMinimize as IconTablerMinimize } from '@vue-src/icons/index.js'
 
   const QUICK_PERIODS: ReadonlyArray<{ value: KLinePeriod; label: string }> = [
     { value: KLinePeriod.Min5, label: '5m' },

@@ -268,40 +268,45 @@
   import { PROJECT_REPOSITORY_URL } from '@vue-src/productLinks.js'
   import { COMMIT_HASH, COMMIT_TIME, CORE_VERSION, VERSION } from '@vue-src/version.js'
   import { type Component, computed, ref, shallowRef, watch } from 'vue'
-  import IconTablerAlignJustified from '~icons/tabler/align-justified'
-  import IconTablerAngle from '~icons/tabler/angle'
-  import IconTablerArrowRight from '~icons/tabler/arrow-right'
-  import IconTablerArrowUpRight from '~icons/tabler/arrow-up-right'
-  import IconTablerArrowsHorizontal from '~icons/tabler/arrows-horizontal'
-  import IconTablerBrandGithub from '~icons/tabler/brand-github'
-  import IconTablerChartDots3 from '~icons/tabler/chart-dots-3'
-  import IconTablerChartLine from '~icons/tabler/chart-line'
-  import IconTablerChevronRight from '~icons/tabler/chevron-right'
-  import IconTablerCode from '~icons/tabler/code'
-  import IconTablerCommand from '~icons/tabler/command'
-  import IconTablerEqual from '~icons/tabler/equal'
-  import IconTablerEraser from '~icons/tabler/eraser'
-  import IconTablerEye from '~icons/tabler/eye'
-  import IconTablerEyeOff from '~icons/tabler/eye-off'
-  import IconTablerInfoCircle from '~icons/tabler/info-circle'
-  import IconTablerLock from '~icons/tabler/lock'
-  import IconTablerLockOpen from '~icons/tabler/lock-open'
-  import IconTablerMagnet from '~icons/tabler/magnet'
-  import IconTablerMagnetFilled from '~icons/tabler/magnet-filled'
-  import IconTablerMagnetOff from '~icons/tabler/magnet-off'
-  import IconTablerMarquee2 from '~icons/tabler/marquee-2'
-  import IconTablerMathFunction from '~icons/tabler/math-function'
-  import IconTablerMinus from '~icons/tabler/minus'
-  import IconTablerMinusVertical from '~icons/tabler/minus-vertical'
-  import IconTablerPencil from '~icons/tabler/pencil'
-  import IconTablerPlus from '~icons/tabler/plus'
-  import IconTablerPointer from '~icons/tabler/pointer'
-  import IconTablerShape from '~icons/tabler/shape'
-  import IconTablerTrash from '~icons/tabler/trash'
-  import IconTablerTrendingDown from '~icons/tabler/trending-down'
-  import IconTablerTrendingUp from '~icons/tabler/trending-up'
-  import IconTablerX from '~icons/tabler/x'
+  import {
+    IconBrandGithub24 as IconTablerBrandGithub,
+    IconChevronMicroRight as IconTablerChevronRight,
+    IconCode24 as IconTablerCode,
+    IconCommand24 as IconTablerCommand,
+    IconEraser as IconTablerEraser,
+    IconEye24 as IconTablerEye,
+    IconEyeOff24 as IconTablerEyeOff,
+    IconLock as IconTablerLock,
+    IconLockOpen as IconTablerLockOpen,
+    IconMagnet as IconTablerMagnet,
+    IconMagnetFilled as IconTablerMagnetFilled,
+    IconMagnetOff as IconTablerMagnetOff,
+    IconMarquee2 as IconTablerMarquee2,
+    IconMathFunction24 as IconTablerMathFunction,
+    IconPencil as IconTablerPencil,
+    IconPointer as IconTablerPointer,
+    IconRangeSelect as IconTablerArrowsHorizontal,
+    IconTrash24 as IconTablerTrash,
+    requireKlcIconComponent,
+  } from '@vue-src/icons/index.js'
   import { RANGE_SELECT_UI_TOOL_ID } from './toolbarToolIds.js'
+
+  const IconDrawTrendLine = requireKlcIconComponent('trend-line')
+  const IconDrawRay = requireKlcIconComponent('ray')
+  const IconDrawHorizontalLine = requireKlcIconComponent('horizontal-line')
+  const IconDrawHorizontalRay = requireKlcIconComponent('horizontal-ray')
+  const IconDrawVerticalLine = requireKlcIconComponent('vertical-line')
+  const IconDrawCrossLine = requireKlcIconComponent('cross-line')
+  const IconDrawInfoLine = requireKlcIconComponent('info-line')
+  const IconDrawParallelChannel = requireKlcIconComponent('parallel-channel')
+  const IconDrawRegressionChannel = requireKlcIconComponent('regression-channel')
+  const IconDrawFlatLine = requireKlcIconComponent('flat-line')
+  const IconDrawDisjointChannel = requireKlcIconComponent('disjoint-channel')
+  const IconDrawFibRetracement = requireKlcIconComponent('fib-retracement')
+  const IconDrawRectangle = requireKlcIconComponent('rectangle')
+  const IconDrawArrow = requireKlcIconComponent('arrow')
+  const IconDrawLongPosition = requireKlcIconComponent('position')
+  const IconDrawShortPosition = requireKlcIconComponent('short-position')
 
   interface ToolDef {
     id: string
@@ -321,108 +326,108 @@
     {
       id: 'lines',
       title: '线条',
-      icon: IconTablerChartLine,
+      icon: IconDrawTrendLine,
       children: [
         {
           id: DrawingTool.TrendLine,
           title: drawingToolTitle(DrawingTool.TrendLine),
-          icon: IconTablerChartLine,
+          icon: IconDrawTrendLine,
         },
         {
           id: DrawingTool.Ray,
           title: drawingToolTitle(DrawingTool.Ray),
-          icon: IconTablerArrowUpRight,
+          icon: IconDrawRay,
         },
         {
           id: DrawingTool.HorizontalLine,
           title: drawingToolTitle(DrawingTool.HorizontalLine),
-          icon: IconTablerMinus,
+          icon: IconDrawHorizontalLine,
         },
         {
           id: DrawingTool.HorizontalRay,
           title: drawingToolTitle(DrawingTool.HorizontalRay),
-          icon: IconTablerArrowRight,
+          icon: IconDrawHorizontalRay,
         },
         {
           id: DrawingTool.VerticalLine,
           title: drawingToolTitle(DrawingTool.VerticalLine),
-          icon: IconTablerMinusVertical,
+          icon: IconDrawVerticalLine,
         },
         {
           id: DrawingTool.CrosshairLine,
           title: drawingToolTitle(DrawingTool.CrosshairLine),
-          icon: IconTablerPlus,
+          icon: IconDrawCrossLine,
         },
         {
           id: DrawingTool.InfoLine,
           title: drawingToolTitle(DrawingTool.InfoLine),
-          icon: IconTablerInfoCircle,
+          icon: IconDrawInfoLine,
         },
       ],
     },
     {
       id: 'channels',
       title: '通道',
-      icon: IconTablerEqual,
+      icon: IconDrawParallelChannel,
       children: [
         {
           id: DrawingTool.ParallelChannel,
           title: drawingToolTitle(DrawingTool.ParallelChannel),
-          icon: IconTablerEqual,
+          icon: IconDrawParallelChannel,
         },
         {
           id: DrawingTool.RegressionChannel,
           title: drawingToolTitle(DrawingTool.RegressionChannel),
-          icon: IconTablerChartDots3,
+          icon: IconDrawRegressionChannel,
         },
         {
           id: DrawingTool.FlatLine,
           title: drawingToolTitle(DrawingTool.FlatLine),
-          icon: IconTablerAngle,
+          icon: IconDrawFlatLine,
         },
         {
           id: DrawingTool.DisjointChannel,
           title: drawingToolTitle(DrawingTool.DisjointChannel),
-          icon: IconTablerX,
+          icon: IconDrawDisjointChannel,
         },
       ],
     },
     {
       id: 'annotations',
       title: '标注',
-      icon: IconTablerShape,
+      icon: IconDrawFibRetracement,
       children: [
         {
           id: DrawingTool.FibRetracement,
           title: drawingToolTitle(DrawingTool.FibRetracement),
-          icon: IconTablerAlignJustified,
+          icon: IconDrawFibRetracement,
         },
         {
           id: DrawingTool.Rectangle,
           title: drawingToolTitle(DrawingTool.Rectangle),
-          icon: IconTablerShape,
+          icon: IconDrawRectangle,
         },
         {
           id: DrawingTool.Arrow,
           title: drawingToolTitle(DrawingTool.Arrow),
-          icon: IconTablerArrowUpRight,
+          icon: IconDrawArrow,
         },
       ],
     },
     {
       id: 'prediction',
       title: '测算',
-      icon: IconTablerTrendingUp,
+      icon: IconDrawLongPosition,
       children: [
         {
           id: DrawingTool.LongPosition,
           title: drawingToolTitle(DrawingTool.LongPosition),
-          icon: IconTablerTrendingUp,
+          icon: IconDrawLongPosition,
         },
         {
           id: DrawingTool.ShortPosition,
           title: drawingToolTitle(DrawingTool.ShortPosition),
-          icon: IconTablerTrendingDown,
+          icon: IconDrawShortPosition,
         },
       ],
     },
@@ -689,14 +694,14 @@
 
 <style scoped>
   .left-toolbar {
-    --tool-button-size: 28px;
+    --tool-button-size: 34px;
     /* 边框由绘图区承担，左栏只保留表面色。 */
     background: var(--klc-color-ui-surround-background);
     box-sizing: border-box;
   }
 
   .left-toolbar {
-    flex: 0 0 52px;
+    flex: 0 0 54px;
     position: relative;
     display: flex;
     flex-direction: column;
@@ -766,10 +771,10 @@
   }
 
   .left-toolbar__button.active {
-    /* 开启态与坐标轴 A/L 快捷按钮共用语义 Token：反相实心块，扫一眼即可确认。 */
-    border-color: var(--klc-color-ui-active);
-    background: var(--klc-color-ui-active);
-    color: var(--klc-color-ui-on-active);
+    border-color: transparent;
+    background: var(--klc-color-ui-card);
+    box-shadow: var(--klc-elevation-1);
+    color: var(--klc-color-ui-text);
   }
 
   .left-toolbar__button:focus-visible {
@@ -777,14 +782,13 @@
     border-color: var(--klc-color-ui-muted);
   }
 
-  /* 开启态的焦点边框要压在同色底上仍可见，改用它的前景色。 */
   .left-toolbar__button.active:focus-visible {
-    border-color: var(--klc-color-ui-on-active);
+    border-color: var(--klc-color-ui-accent);
   }
 
   .tool-icon {
-    width: 16px;
-    height: 16px;
+    width: 24px;
+    height: 24px;
   }
 
   /* --- 工具组折叠触发器 --- */
@@ -793,11 +797,11 @@
     left: 100%;
     top: 50%;
     transform: translateY(-50%);
-    width: 10px;
+    width: 11px;
     height: var(--tool-button-size);
     padding: 0;
     border: 0;
-    border-radius: 2px;
+    border-radius: var(--klc-radius-xs, 2px);
     background: transparent;
     color: var(--klc-color-ui-muted);
     cursor: pointer;
@@ -812,8 +816,8 @@
   }
 
   .tool-item__expand-icon {
-    width: 10px;
-    height: 10px;
+    width: 12px;
+    height: 12px;
   }
 
   .tool-item__expand:hover,

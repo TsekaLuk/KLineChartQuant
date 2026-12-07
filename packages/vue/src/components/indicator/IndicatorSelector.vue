@@ -254,15 +254,7 @@
   import { useSlidingHighlight } from '@vue-src/composables/ui/useSlidingHighlight.js'
   import { coreSignalToVueRef } from '@vue-src/utils/signalBridge.js'
   import { computed, inject, ref, shallowRef, useId, watch } from 'vue'
-  import IconTablerCheck from '~icons/tabler/check'
-  import IconChevronDown from '~icons/tabler/chevron-down'
-  import IconTablerCode from '~icons/tabler/code'
-  import IconTablerInfoCircle from '~icons/tabler/info-circle'
-  import IconTablerMathFunction from '~icons/tabler/math-function'
-  import IconTablerSettings from '~icons/tabler/settings'
-  import IconTablerStar from '~icons/tabler/star'
-  import IconTablerStarFilled from '~icons/tabler/star-filled'
-  import IconTablerTrash from '~icons/tabler/trash'
+  import { IconCheck as IconTablerCheck, IconChevronDown, IconCode as IconTablerCode, IconInfoCircle as IconTablerInfoCircle, IconMathFunction as IconTablerMathFunction, IconSettings as IconTablerSettings, IconStar as IconTablerStar, IconStarFilled as IconTablerStarFilled, IconTrash as IconTablerTrash } from '@vue-src/icons/index.js'
 
   const props = defineProps<{
     /** 共享运行时定义注册表；目录由它投影。 */

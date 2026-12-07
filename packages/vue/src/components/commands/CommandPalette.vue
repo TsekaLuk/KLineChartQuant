@@ -89,7 +89,7 @@
   import { injectCommands, useCommandList } from '@vue-src/composables/commands/useCommands.js'
   import { useSlidingHighlight } from '@vue-src/composables/ui/useSlidingHighlight.js'
   import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
-  import IconTablerKeyboard from '~icons/tabler/keyboard'
+  import { IconKeyboard as IconTablerKeyboard } from '@vue-src/icons/index.js'
 
   const props = withDefaults(
     defineProps<{

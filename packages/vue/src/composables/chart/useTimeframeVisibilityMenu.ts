@@ -1,7 +1,7 @@
 import type { TimeframeVisibility } from '@363045841yyt/klinechart-plot-contracts'
 import type { DropMenuItem } from '@vue-src/components/common/menu/dropMenuTypes.js'
 import { computed, shallowRef } from 'vue'
-import IconTablerClock from '~icons/tabler/clock'
+import { IconClock as IconTablerClock } from '@vue-src/icons/index.js'
 
 export const TIMEFRAME_VISIBILITY_ITEM = 'period-visibility'
 export const TIMEFRAME_VISIBILITY_LABEL = '时间周期可见性'

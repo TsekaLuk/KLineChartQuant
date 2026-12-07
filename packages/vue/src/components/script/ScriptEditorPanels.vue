@@ -85,9 +85,7 @@
   import { useScriptEditorPanels } from '@vue-src/composables/chart/scriptEditor/impl/useScriptEditorPanels.js'
   import type { ScriptEditorProblem } from '@vue-src/composables/chart/scriptEditor/types.js'
   import { computed, useId, useTemplateRef } from 'vue'
-  import IconTablerChevronDown from '~icons/tabler/chevron-down'
-  import IconTablerChevronUp from '~icons/tabler/chevron-up'
-  import IconTablerTrash from '~icons/tabler/trash'
+  import { IconChevronDown as IconTablerChevronDown, IconChevronUp as IconTablerChevronUp, IconTrash as IconTablerTrash } from '@vue-src/icons/index.js'
   import ScriptOutputEntry from './ScriptOutputEntry.vue'
   import ScriptProblemItem from './ScriptProblemItem.vue'
 

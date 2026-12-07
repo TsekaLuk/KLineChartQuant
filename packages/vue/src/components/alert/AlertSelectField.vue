@@ -25,7 +25,7 @@
   import type { DropMenuItem } from '@vue-src/components/common/menu/dropMenuTypes.js'
   import '@vue-src/components/common/menu/selection-menu.css'
   import { computed } from 'vue'
-  import IconChevronDown from '~icons/tabler/chevron-down'
+  import { IconChevronDown } from '@vue-src/icons/index.js'
 
   const props = withDefaults(
     defineProps<{

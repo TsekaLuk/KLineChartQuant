@@ -35,8 +35,7 @@
     ScriptIdentity,
   } from '@vue-src/composables/chart/scriptEditor/types.js'
   import { useTemplateRef } from 'vue'
-  import IconTablerAlertTriangle from '~icons/tabler/alert-triangle'
-  import IconTablerX from '~icons/tabler/x'
+  import { IconAlertTriangle as IconTablerAlertTriangle, IconX as IconTablerX } from '@vue-src/icons/index.js'
   import ScriptDirtyIndicator from './ScriptDirtyIndicator.vue'
 
   const props = withDefaults(

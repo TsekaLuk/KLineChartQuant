@@ -15,13 +15,7 @@ import {
 import { useToast } from '@vue-src/composables/toast/useToast.js'
 import type { Component } from 'vue'
 import { computed, type Ref, ref } from 'vue'
-import IconTablerCheck from '~icons/tabler/check'
-import IconTablerBellPlus from '~icons/tabler/bell-plus'
-import IconTablerCopy from '~icons/tabler/copy'
-import IconTablerEraser from '~icons/tabler/eraser'
-import IconTablerMinus from '~icons/tabler/minus'
-import IconTablerRefresh from '~icons/tabler/refresh'
-import IconTablerSettings from '~icons/tabler/settings'
+import { IconBellPlus as IconTablerBellPlus, IconCheck as IconTablerCheck, IconCopy as IconTablerCopy, IconEraser as IconTablerEraser, IconMinus as IconTablerMinus, IconRefresh as IconTablerRefresh, IconSettings as IconTablerSettings } from '@vue-src/icons/index.js'
 import { useControllerSignalValue } from './useControllerSignal.js'
 
 /** 菜单项 id；视图与设置命令复用命令注册表，价格相关动作由菜单单独实现。 */

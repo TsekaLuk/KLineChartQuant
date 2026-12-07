@@ -80,12 +80,14 @@
   import AlertPanel from '@vue-src/components/alert/AlertPanel.vue'
   import BaseButton from '@vue-src/components/common/button/BaseButton.vue'
   import { computed, defineAsyncComponent, shallowRef, useTemplateRef } from 'vue'
-  import IconTablerBell from '~icons/tabler/bell'
-  import IconTablerBook2 from '~icons/tabler/book-2'
-  import IconBookmark from '~icons/tabler/bookmark'
-  import IconSettings from '~icons/tabler/settings'
-  import IconSparkles from '~icons/tabler/sparkles'
-  import IconStack2 from '~icons/tabler/stack-2'
+  import {
+    IconBell as IconTablerBell,
+    IconBook2 as IconTablerBook2,
+    IconBookmark,
+    IconSettings24 as IconSettings,
+    IconSparkles,
+    IconStack2,
+  } from '@vue-src/icons/index.js'
   import KlineChart from '../../components/chart/KLineChart.vue'
   import OrderBookPanel from '../../components/orderflow/OrderBookPanel.vue'
   import WatchlistPanel from '../../components/watchlist/WatchlistPanel.vue'

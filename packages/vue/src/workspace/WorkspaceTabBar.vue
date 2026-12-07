@@ -154,8 +154,7 @@
     useTemplateRef,
     watch,
   } from 'vue'
-  import IconPlus from '~icons/tabler/plus'
-  import IconX from '~icons/tabler/x'
+  import { IconPlus, IconX } from '@vue-src/icons/index.js'
   import WorkspaceMenu from './components/WorkspaceMenu.vue'
   import { readTabDragPayload, type TabDragPayload } from './impl/tab-drag.js'
   import type { TabDropTarget, TabPlacement } from './impl/workspace-tabs.js'

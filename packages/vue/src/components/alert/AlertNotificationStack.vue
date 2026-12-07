@@ -46,8 +46,7 @@
   import BaseIconButton from '@vue-src/components/common/button/BaseIconButton.vue'
   import { formatKLinePeriod } from '@vue-src/composables/market/periodLabels.js'
   import { onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
-  import IconTablerBell from '~icons/tabler/bell'
-  import IconTablerX from '~icons/tabler/x'
+  import { IconBell as IconTablerBell, IconX as IconTablerX } from '@vue-src/icons/index.js'
 
   /** 同时在屏的卡片上限；更早的由新卡片顶掉。 */
   const MAX_CARDS = 3

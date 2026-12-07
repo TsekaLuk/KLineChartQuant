@@ -75,9 +75,7 @@
   import FormRow from '@vue-src/components/common/form/FormRow.vue'
   import DropMenu, { type DropMenuGroup } from '@vue-src/components/common/menu/DropMenu.vue'
   import { computed, useId } from 'vue'
-  import IconChevronDown from '~icons/tabler/chevron-down'
-  import IconTablerMinus from '~icons/tabler/minus'
-  import IconTablerPlus from '~icons/tabler/plus'
+  import { IconChevronDown, IconMinus as IconTablerMinus, IconPlus as IconTablerPlus } from '@vue-src/icons/index.js'
   import type { ParamItemProps } from '../types.js'
 
   const props = defineProps<ParamItemProps>()

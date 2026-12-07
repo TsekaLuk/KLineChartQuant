@@ -19,8 +19,7 @@
 
 <script setup lang="ts">
   import { computed } from 'vue'
-  import IconAlertTriangle from '~icons/tabler/alert-triangle'
-  import IconRefresh from '~icons/tabler/refresh'
+  import { IconAlertTriangle, IconRefresh } from '@vue-src/icons/index.js'
   import type { AgentErrorView } from '../agent-contracts.js'
   import { type AgentLocale, getAgentCopy } from '../agent-copy/index.js'
 

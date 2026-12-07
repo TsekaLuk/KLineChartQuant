@@ -110,13 +110,7 @@
   import BaseTooltip from '@vue-src/components/common/overlay/BaseTooltip.vue'
   import { useControllerSignal } from '@vue-src/composables/chart/useControllerSignal.js'
   import { computed, onBeforeUnmount, ref, shallowRef, toRef, watch } from 'vue'
-  import IconTablerCut from '~icons/tabler/cut'
-  import IconTablerPlayerPause from '~icons/tabler/player-pause'
-  import IconTablerPlayerPlay from '~icons/tabler/player-play'
-  import IconTablerPlayerSkipForward from '~icons/tabler/player-skip-forward'
-  import IconTablerPlayerTrackNext from '~icons/tabler/player-track-next'
-  import IconTablerShieldCheck from '~icons/tabler/shield-check'
-  import IconTablerX from '~icons/tabler/x'
+  import { IconCut as IconTablerCut, IconPlayerPause as IconTablerPlayerPause, IconPlayerPlay as IconTablerPlayerPlay, IconPlayerSkipForward as IconTablerPlayerSkipForward, IconPlayerTrackNext as IconTablerPlayerTrackNext, IconShieldCheck as IconTablerShieldCheck, IconX as IconTablerX } from '@vue-src/icons/index.js'
 
   export type ReplayUiMode = 'idle' | 'selecting' | 'paused' | 'playing'
 

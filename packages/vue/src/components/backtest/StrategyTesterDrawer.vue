@@ -183,7 +183,7 @@
   import BaseTabs from '@vue-src/components/common/tabs/BaseTabs.vue'
   import { useControllerSignal } from '@vue-src/composables/chart/useControllerSignal.js'
   import { computed, onBeforeUnmount, ref, toRef, watch } from 'vue'
-  import IconTablerX from '~icons/tabler/x'
+  import { IconX as IconTablerX } from '@vue-src/icons/index.js'
 
   type StrategyId = 'ema_cross' | 'rsi_reversion' | 'donchian_breakout' | 'macd_trend'
   type TesterTabId = 'overview' | 'trades' | 'params'

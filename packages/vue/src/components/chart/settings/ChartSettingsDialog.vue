@@ -148,8 +148,7 @@
   import ShortcutSettings from '@vue-src/components/shortcut/settings/ShortcutSettings.vue'
   import ThemePresetPanel from '@vue-src/components/theme/ThemePresetPanel.vue'
   import { computed, ref, watch } from 'vue'
-  import IconChevronDown from '~icons/tabler/chevron-down'
-  import IconTablerTrash from '~icons/tabler/trash'
+  import { IconChevronDown, IconTrash as IconTablerTrash } from '@vue-src/icons/index.js'
   import SettingsItemRow from './SettingsItemRow.vue'
   import SettingsNavRow from './SettingsNavRow.vue'
 

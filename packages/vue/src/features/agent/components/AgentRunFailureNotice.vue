@@ -39,8 +39,7 @@
 <script setup lang="ts">
   import BaseButton from '@vue-src/components/common/button/BaseButton.vue'
   import { computed, ref, watch } from 'vue'
-  import IconAlertTriangle from '~icons/tabler/alert-triangle'
-  import IconInfoCircle from '~icons/tabler/info-circle'
+  import { IconAlertTriangle, IconInfoCircle } from '@vue-src/icons/index.js'
   import { type AgentLocale, getAgentCopy } from '../agent-copy/index.js'
   import type { RunFailureView } from '../workspace/impl/agent-live.js'
   import { toRunFailureNotice } from './impl/run-failure-view.js'

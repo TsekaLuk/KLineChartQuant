@@ -120,9 +120,7 @@
   import DrawingTemplateSaveDialog from '@vue-src/components/drawing/settings/DrawingTemplateSaveDialog.vue'
   import { useDrawingTemplates } from '@vue-src/composables/chart/useDrawingTemplates.js'
   import { computed, onMounted, ref, watch } from 'vue'
-  import IconTablerAlignCenter from '~icons/tabler/align-center'
-  import IconTablerAlignLeft from '~icons/tabler/align-left'
-  import IconTablerAlignRight from '~icons/tabler/align-right'
+  import { IconAlignCenter as IconTablerAlignCenter, IconAlignLeft as IconTablerAlignLeft, IconAlignRight as IconTablerAlignRight } from '@vue-src/icons/index.js'
   import DrawingTemplateMenu from './DrawingTemplateMenu.vue'
   import { labelTargetName, useDrawingSettingsText } from './settings/useDrawingSettingsText.js'
 

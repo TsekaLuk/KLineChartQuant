@@ -392,6 +392,19 @@ export function useIndicatorSelector(controller: ChartController): {
 
 export { CORE_VERSION, VERSION } from '@vue-src/version.js'
 export {
+  getKlcIconComponent,
+  getKlcIconSpec,
+  IconCalendar,
+  KLC_ALL_ICON_SPECS,
+  KLC_ICONS,
+  KlcIcon,
+  type KlcIconCategory,
+  type KlcIconGrid,
+  type KlcIconSpec,
+  requireKlcIconComponent,
+  requireKlcIconSpec,
+} from './icons/index.js'
+export {
   MARKET_BADGE_SVG_URLS,
   resolveKnownBrandLogoUrl,
 } from './components/symbol/logo/impl/knownBrandLogos.js'

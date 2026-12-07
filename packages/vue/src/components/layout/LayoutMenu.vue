@@ -199,15 +199,7 @@
     MULTI_CHART_TOPOLOGIES,
   } from '@vue-src/features/multi-chart/multiChartGrid.js'
   import { computed, inject, toRef } from 'vue'
-  import IconArrowsHorizontal from '~icons/tabler/arrows-horizontal'
-  import IconClock from '~icons/tabler/clock'
-  import IconCopy from '~icons/tabler/copy'
-  import IconCrosshair from '~icons/tabler/crosshair'
-  import IconDeviceFloppy from '~icons/tabler/device-floppy'
-  import IconPencil from '~icons/tabler/pencil'
-  import IconPlus from '~icons/tabler/plus'
-  import IconTarget from '~icons/tabler/target'
-  import IconTrash from '~icons/tabler/trash'
+  import { IconArrowsHorizontal, IconClock, IconCopy, IconCrosshair, IconDeviceFloppy, IconPencil, IconPlus, IconTarget, IconTrash } from '@vue-src/icons/index.js'
   import LayoutNameDialog from './LayoutNameDialog.vue'
 
   const SYNC_GROUP_ID = 'multi-chart-sync'

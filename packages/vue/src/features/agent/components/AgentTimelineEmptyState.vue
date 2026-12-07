@@ -8,6 +8,7 @@
         v-for="prompt in prompts"
         :key="prompt"
         type="button"
+        class="agent-raised-surface"
         @click="emit('prompt', prompt)"
       >
         <span>{{ prompt }}</span>
@@ -19,8 +20,9 @@
 
 <script setup lang="ts">
   import { computed } from 'vue'
-  import IconArrowUpRight from '~icons/tabler/arrow-up-right'
+  import { IconArrowUpRight } from '@vue-src/icons/index.js'
   import { type AgentLocale, getAgentCopy } from '../agent-copy/index.js'
+  import './agent-surface.css'
 
   const props = defineProps<{ locale: AgentLocale }>()
   const emit = defineEmits<{ prompt: [prompt: string] }>()
@@ -36,13 +38,13 @@
 </script>
 
 <style scoped>
-  /* 高度由父级空态行拉伸给定，这里只负责把标题、说明与快捷提问整体居中。 */
+  /* 高度由父级空态行拉伸给定，这里只负责把标题、说明与快捷指令列表整体居中。 */
   .empty-state {
     display: flex;
     flex-direction: column;
     justify-content: center;
     align-items: center;
-    gap: 8px;
+    gap: calc(var(--klc-space-4, 4px) + var(--klc-space-2, 2px));
     color: var(--klc-color-ui-text);
     text-align: center;
   }
@@ -51,42 +53,70 @@
     margin: var(--klc-space-4, 4px) 0 0;
     font-size: var(--klc-text-16-font-size, 16px);
     line-height: var(--klc-text-16-line-height, 24px);
+    letter-spacing: -0.01em;
   }
+
   .empty-state > p {
-    margin: 0 0 var(--klc-space-8, 8px);
-    color: var(--klc-color-ui-muted);
+    margin: 0 0 var(--klc-space-12, 12px);
+    color: var(--klc-color-ui-text-soft);
     font-size: var(--klc-text-12-font-size, 12px);
     line-height: var(--klc-text-12-line-height, 16px);
   }
 
   .empty-state__prompts {
-    width: 100%;
+    --agent-control-radius: var(--klc-radius-sm, 6px);
+
+    width: min(100%, 304px);
     display: flex;
     flex-direction: column;
-    align-items: center;
-    gap: var(--klc-space-8, 8px);
+    align-items: stretch;
+    gap: calc(var(--klc-space-4, 4px) + var(--klc-space-2, 2px));
   }
+
   .empty-state__prompts button {
-    max-width: 100%;
-    min-height: 36px;
+    width: 100%;
+    min-height: 34px;
+    box-sizing: border-box;
     display: flex;
     align-items: center;
-    justify-content: center;
+    justify-content: space-between;
     gap: var(--klc-space-8, 8px);
-    padding: 7px var(--klc-space-12, 12px);
-    border: 1px solid var(--klc-color-ui-border);
-    border-radius: var(--klc-radius-full, 9999px);
+    padding: calc(var(--klc-space-4, 4px) + var(--klc-space-2, 2px)) var(--klc-space-12, 12px);
     color: var(--klc-color-ui-text);
-    background: var(--klc-color-ui-surface);
     font: inherit;
     font-size: var(--klc-text-12-font-size, 12px);
-    text-align: center;
+    text-align: left;
     cursor: pointer;
   }
-  .empty-state__prompts button:hover {
-    border-color: var(--klc-color-ui-border-strong);
-    background: var(--klc-color-ui-hover);
+
+  .empty-state__prompts button :deep(svg) {
+    flex: 0 0 auto;
+    width: 14px;
+    height: 14px;
+    color: var(--klc-color-ui-text-soft);
+    transition:
+      color var(--klc-motion-dur-fast) var(--klc-motion-ease-standard),
+      transform var(--klc-motion-dur-fast) var(--klc-motion-ease-out);
   }
+
+  .empty-state__prompts button:hover,
+  .empty-state__prompts button:focus-visible {
+    background-image: linear-gradient(var(--klc-color-ui-hover), var(--klc-color-ui-hover));
+    outline: none;
+  }
+
+  .empty-state__prompts button:focus-visible {
+    box-shadow:
+      var(--klc-elevation-raised),
+      0 0 0 2px var(--klc-color-ui-focus-ring);
+  }
+
+  .empty-state__prompts button:hover :deep(svg),
+  .empty-state__prompts button:focus-visible :deep(svg) {
+    color: var(--klc-color-ui-text);
+    transform: translate(1px, -1px);
+  }
+
   .empty-state__prompts span {
     min-width: 0;
     overflow-wrap: anywhere;

@@ -66,11 +66,7 @@
   import CommandTooltip from '@vue-src/components/commands/CommandTooltip.vue'
   import DeleteIcon from '@vue-src/components/chart/DeleteIcon.vue'
   import { computed } from 'vue'
-  import IconTablerCopy from '~icons/tabler/copy'
-  import IconTablerCopyPlus from '~icons/tabler/copy-plus'
-  import IconTablerEyeOff from '~icons/tabler/eye-off'
-  import IconTablerLock from '~icons/tabler/lock'
-  import IconTablerLockOpen from '~icons/tabler/lock-open'
+  import { IconCopy as IconTablerCopy, IconCopyPlus as IconTablerCopyPlus, IconEyeOff as IconTablerEyeOff, IconLock as IconTablerLock, IconLockOpen as IconTablerLockOpen } from '@vue-src/icons/index.js'
 
   const props = defineProps<{ drawings: ReadonlyArray<DrawingObject> }>()
 

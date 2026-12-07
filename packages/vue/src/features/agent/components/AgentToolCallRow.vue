@@ -44,10 +44,7 @@
 <script setup lang="ts">
   import LoadingSpinner from '@vue-src/components/common/feedback/LoadingSpinner.vue'
   import { computed } from 'vue'
-  import IconAlertTriangle from '~icons/tabler/alert-triangle'
-  import IconCheck from '~icons/tabler/check'
-  import IconChevronRight from '~icons/tabler/chevron-right'
-  import IconClock from '~icons/tabler/clock'
+  import { IconAlertTriangle, IconCheck, IconChevronRight, IconClock } from '@vue-src/icons/index.js'
   import type { ToolCall, ToolResultMessage } from '../agent-contracts.js'
   import { type AgentLocale, getAgentCopy } from '../agent-copy/index.js'
   import type { LiveToolView } from '../workspace/impl/agent-live.js'

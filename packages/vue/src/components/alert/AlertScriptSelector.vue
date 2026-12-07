@@ -107,8 +107,7 @@
   import { useSlidingHighlight } from '@vue-src/composables/ui/useSlidingHighlight.js'
   import { coreSignalToVueRef } from '@vue-src/utils/signalBridge.js'
   import { computed, ref, watch } from 'vue'
-  import IconTablerCheck from '~icons/tabler/check'
-  import IconTablerInfoCircle from '~icons/tabler/info-circle'
+  import { IconCheck as IconTablerCheck, IconInfoCircle as IconTablerInfoCircle } from '@vue-src/icons/index.js'
 
   const props = defineProps<{
     open: boolean

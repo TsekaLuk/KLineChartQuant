@@ -46,7 +46,7 @@
   import DropMenu, { type DropMenuGroup } from '@vue-src/components/common/menu/DropMenu.vue'
   import ToggleSwitch from '@vue-src/components/common/form/ToggleSwitch.vue'
   import { computed } from 'vue'
-  import IconChevronDown from '~icons/tabler/chevron-down'
+  import { IconChevronDown } from '@vue-src/icons/index.js'
 
   const props = defineProps<{
     /** 设置项标签。 */

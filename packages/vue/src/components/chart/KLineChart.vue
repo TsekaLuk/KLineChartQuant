@@ -619,8 +619,7 @@
     MULTI_CHART_GRID_KEY,
     SECONDARY_DEFAULT_PERIODS,
   } from '@vue-src/features/multi-chart/multiChartGrid.js'
-  import IconTablerChartArrowsVertical from '~icons/tabler/chart-arrows-vertical'
-  import IconTablerRadar2 from '~icons/tabler/radar-2'
+  import { IconChartArrowsVertical as IconTablerChartArrowsVertical, IconRadar2 as IconTablerRadar2 } from '@vue-src/icons/index.js'
   import CanvasToolbarStack from './CanvasToolbarStack.vue'
   import SecondaryChartPane from './SecondaryChartPane.vue'
 
@@ -2279,6 +2278,8 @@
     flex: 1 1 auto;
     min-width: 0;
     min-height: 0;
+    box-sizing: border-box;
+    padding-inline-end: calc(var(--klc-space-4, 4px) + var(--klc-space-2, 2px));
     display: flex;
     flex-direction: column;
     gap: 0;

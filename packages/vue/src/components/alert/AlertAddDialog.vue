@@ -85,7 +85,7 @@
   import type { AggregationSourceDefinition } from '@vue-src/composables/market/useAggregationSources.js'
   import type { SymbolSearchFn } from '@vue-src/composables/symbol/useSymbolSearch.js'
   import { ref, useId, watch } from 'vue'
-  import IconTablerAlertTriangle from '~icons/tabler/alert-triangle'
+  import { IconAlertTriangle as IconTablerAlertTriangle } from '@vue-src/icons/index.js'
 
   const props = defineProps<{
     open: boolean

@@ -62,9 +62,7 @@
   } from '@vue-src/components/common/menu/DropMenu.vue'
   import type { OptionFavoritesState } from '@vue-src/composables/chart/useOptionFavorites.js'
   import { computed } from 'vue'
-  import IconChevronDown from '~icons/tabler/chevron-down'
-  import IconStar from '~icons/tabler/star'
-  import IconStarFilled from '~icons/tabler/star-filled'
+  import { IconChevronDown, IconStar, IconStarFilled } from '@vue-src/icons/index.js'
 
   const props = defineProps<{
     /** 菜单标题，也是触发器的可访问名称。 */

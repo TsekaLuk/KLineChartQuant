@@ -33,7 +33,7 @@
   import { useMenuButton } from '@vue-src/components/common/menu/useMenuButton.js'
   import { usePriceAxisMenu } from '@vue-src/composables/chart/usePriceAxisMenu.js'
   import { toRef } from 'vue'
-  import IconTablerSettings from '~icons/tabler/settings'
+  import { IconSettings as IconTablerSettings } from '@vue-src/icons/index.js'
 
   const props = defineProps<{
     controller: ChartController | null

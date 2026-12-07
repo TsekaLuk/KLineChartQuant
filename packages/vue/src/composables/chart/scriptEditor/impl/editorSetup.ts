@@ -34,7 +34,7 @@ import {
   rectangularSelection,
 } from '@codemirror/view'
 import { h, render } from 'vue'
-import IconTool from '~icons/tabler/tool'
+import { IconTool } from '@vue-src/icons/index.js'
 
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg'
 

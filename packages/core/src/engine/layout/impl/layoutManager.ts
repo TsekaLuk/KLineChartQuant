@@ -13,7 +13,7 @@ import {
   type LayoutSummary,
   type NamedLayoutDocument,
 } from '../types.js'
-import { migrateLegacyLayoutArchive } from './layoutArchiveMigration.js'
+import { migrateLegacyLayoutArchive, migratePositionDrawings } from './layoutArchiveMigration.js'
 import { chartDocumentDatabase } from './layoutDatabase.js'
 import { DEFAULT_LAYOUT_ID, DEFAULT_LAYOUT_NAME } from './layoutDefaults.js'
 
@@ -147,7 +147,8 @@ function decodeArchive(value: unknown): LayoutArchive | null {
   const documents: Record<string, NamedLayoutDocument> = {}
   for (const [id, raw] of Object.entries(value.documents)) {
     if (!isNamedLayoutDocument(raw) || raw.id !== id) return null
-    documents[id] = raw
+    const drawings = raw.drawings && migratePositionDrawings(raw.drawings)
+    documents[id] = drawings && drawings !== raw.drawings ? { ...raw, drawings } : raw
   }
   if (!Object.hasOwn(documents, DEFAULT_LAYOUT_ID) || !Object.hasOwn(documents, value.activeId)) {
     return null

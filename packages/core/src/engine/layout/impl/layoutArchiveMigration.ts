@@ -1,5 +1,5 @@
 /**
- * 布局归档的存储边界迁移：v8 / v1 旧格式一次性翻译成当前 v2。
+ * 布局归档的存储边界迁移：v5 / v8 / v1 旧格式一次性翻译成当前 v2。
  *
  * 旧记录只在这个文件里出现；运行时、状态与文档解码只认识 v2。
  * 迁移把结果写到当前库，旧库记录原样保留，可随时回看。
@@ -101,6 +101,31 @@ function isPriceRange(value: unknown): value is PriceRange {
 
 function isDrawingArray(value: unknown): value is ReadonlyArray<DrawingObject> {
   return Array.isArray(value)
+}
+
+/** 生产版把方向编码在工具名里，新版由目标价相对入场价的方向决定。 */
+function isLegacyPosition(kind: unknown): boolean {
+  return kind === 'long-position' || kind === 'short-position'
+}
+
+/** 同时覆盖旧库首次加载和已经复制到新库的旧头寸，只调整旧种类的锚点顺序。 */
+export function migratePositionDrawings(
+  drawings: readonly DrawingObject[],
+): readonly DrawingObject[] {
+  if (!drawings.some((drawing) => isLegacyPosition(drawing.kind))) return drawings
+  return drawings.map((drawing): DrawingObject => {
+    if (!isLegacyPosition(drawing.kind)) return drawing
+    const [entry, target, stop] = drawing.anchors
+    if (!entry || !target || !stop || drawing.anchors.length !== 3) return drawing
+    // 新工具的持久化槽位是入场、止损、止盈。保留用户拖动后的价格、时间与锚点 ID。
+    return { ...drawing, kind: 'position', anchors: [entry, stop, target] }
+  })
+}
+
+/** 在校验工具栏配置前统一转换旧工具名，保留当前工具和分组记忆。 */
+function readDrawingTool(value: unknown) {
+  if (isLegacyPosition(value)) return 'position'
+  return typeof value === 'string' && isDurableDrawingTool(value) ? value : undefined
 }
 
 function isSettings(value: unknown): value is Partial<ChartSettings> {
@@ -223,15 +248,12 @@ function readCurrentSymbol(value: unknown): LayoutSymbolSelection | null | undef
 /** 工具栏快照按当前契约重建；旧文档没有该字段时使用默认值。 */
 function readInteraction(value: unknown) {
   if (!isRecord(value)) return DEFAULT_DRAWING_TOOLBAR
-  const tool =
-    typeof value.tool === 'string' && isDurableDrawingTool(value.tool)
-      ? value.tool
-      : DEFAULT_DRAWING_TOOLBAR.tool
+  const tool = readDrawingTool(value.tool) ?? DEFAULT_DRAWING_TOOLBAR.tool
   const groupMemory: Partial<Record<DrawingToolbarGroupId, DrawingToolId>> = {}
   if (isRecord(value.groupMemory)) {
     for (const [group, savedTool] of Object.entries(value.groupMemory)) {
-      if (isToolbarGroup(group) && typeof savedTool === 'string' && isDurableDrawingTool(savedTool))
-        groupMemory[group] = savedTool
+      const remembered = readDrawingTool(savedTool)
+      if (isToolbarGroup(group) && remembered) groupMemory[group] = remembered
     }
   }
   const magnetMode =
@@ -496,7 +518,9 @@ function finalizeDocument(options: {
       : { unreadableSymbol: options.raw.unreadableSymbol }),
     workspaces: options.workspaces,
     settings,
-    drawings: isDrawingArray(options.raw.drawings) ? [...options.raw.drawings] : [],
+    drawings: isDrawingArray(options.raw.drawings)
+      ? migratePositionDrawings(options.raw.drawings)
+      : [],
     ...(systemObjects === undefined ? {} : { systemObjects }),
     favoriteIndicatorIds: isStringArray(options.raw.favoriteIndicatorIds)
       ? [...options.raw.favoriteIndicatorIds]

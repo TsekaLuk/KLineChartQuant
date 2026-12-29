@@ -1005,6 +1005,67 @@ it('把旧 v8 与 v1 布局一次性翻译成 v2，旧记录保留', async () =>
   }
 })
 
+// 使用生产版的三点顺序，止损距离特意不取新工具的默认比例。
+function legacyPosition(kind: string, target: number, stop: number) {
+  return {
+    ...createDrawing(),
+    id: kind,
+    kind,
+    anchors: [
+      { id: 'entry', type: 'point', time: 1000, price: 100 },
+      { id: 'target', type: 'point', time: 2000, price: target },
+      { id: 'stop', type: 'point', time: 2000, price: stop },
+    ],
+  }
+}
+
+it.each([
+  { kind: 'long-position', stop: 93, target: 120 },
+  { kind: 'short-position', stop: 107, target: 80 },
+])('修复初次同步已写入新库的 $kind，保留价格和锚点身份', async ({ kind, stop, target }) => {
+  const { manager, kernel } = createManager()
+  const storage = createRawLayoutStorage()
+  const drawing = legacyPosition(kind, target, stop)
+  try {
+    await storage.write({
+      activeId: 'default',
+      autoSave: false,
+      documents: {
+        default: {
+          ...kernel.createLayout(),
+          id: 'default',
+          name: '工作台',
+          drawings: [drawing],
+        },
+      },
+    })
+    await manager.initialize()
+    const expected = {
+      id: kind,
+      kind: 'position',
+      anchors: [drawing.anchors[0], drawing.anchors[2], drawing.anchors[1]],
+    }
+    expect(kernel.exportLayout().drawings).toMatchObject([expected])
+    await manager.saveLayout({ name: '修复后' })
+  } finally {
+    await manager.dispose()
+    await storage.dispose()
+    kernel.dispose()
+  }
+  const restored = createManager()
+  try {
+    await restored.manager.initialize()
+    expect(restored.kernel.exportLayout().drawings?.[0]?.anchors).toMatchObject([
+      { id: 'entry', price: 100 },
+      { id: 'stop', price: stop },
+      { id: 'target', price: target },
+    ])
+  } finally {
+    await restored.manager.dispose()
+    restored.kernel.dispose()
+  }
+})
+
 it('默认页签迁移生产版独立库并保留回滚记录', async () => {
   const name = LEGACY_LAYOUT_DATABASE_NAME + '-v5'
   const archive = {
@@ -1015,6 +1076,8 @@ it('默认页签迁移生产版独立库并保留回滚记录', async () => {
         id: 'default',
         name: '工作台',
         version: 5,
+        drawings: [legacyPosition('short-position', 80, 107)],
+        interaction: { tool: 'short-position' },
         workspaces: {
           kline: { instances: [], paneSpecs: [] },
           timeshare: { instances: [], paneSpecs: [] },
@@ -1052,6 +1115,10 @@ it('默认页签迁移生产版独立库并保留回滚记录', async () => {
       symbol: '600519',
       period: 'D',
     })
+    expect(kernel.exportLayout().drawings).toMatchObject([
+      { kind: 'position', anchors: [{ price: 100 }, { price: 107 }, { price: 80 }] },
+    ])
+    expect(kernel.exportLayout().interaction.tool).toBe('position')
     expect(await readLegacyArchive(name, 4)).toEqual(archive)
   } finally {
     await manager.dispose()

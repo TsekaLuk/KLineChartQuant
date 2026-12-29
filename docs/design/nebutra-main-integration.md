@@ -16,6 +16,10 @@
 - 工作区以 scopedPersistenceName 定位独立数据库。旧布局库以 -v5 结尾，标签键为 ['documents', tabId]，仅默认标签允许读取旧单标签键。
 - 浏览器宿主支持 legacySettingsDatabaseName、legacySessionDatabaseName 和 managedProvider。预设模型连接只驻留宿主内存。
 
+## 旧头寸图元
+
+生产 v5 把多头与空头保存为 long-position 和 short-position，三个点依次为入场、止盈、止损。新版 position 以目标价决定方向，三个点依次为入场、止损、止盈。布局读取时仅转换旧种类并交换后两点，保留 ID、时间及自定义价格。第一次同步已转存的 v2 布局也走同一转换。再次保存和加载不会重复交换，旧库保持原样。
+
 ## 请求与响应
 
 行情通过 /api/v2/market-data 传输。标的引用包含 id 和 providerRef，日线使用 D，聚合方式使用 aggregation。返回 items 和 olderData，交易时区来自 marketModelId 对应的模型。现货部署通过 BINANCE_MARKETS=spot 指定目录范围。

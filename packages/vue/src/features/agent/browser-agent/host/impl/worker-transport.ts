@@ -23,11 +23,13 @@ interface WorkerChannel {
 }
 
 /** 多标签共享宿主：端口来自 SharedWorker.port。 */
-function createSharedWorkerChannel(): WorkerChannel {
-  const worker = new SharedWorker(new URL('../agent-host.worker.ts', import.meta.url), {
-    type: 'module',
-    name: 'kq-agent-host',
-  })
+function createSharedWorkerChannel(supplied?: SharedWorker): WorkerChannel {
+  const worker =
+    supplied ??
+    new SharedWorker(new URL('../agent-host.worker.ts', import.meta.url), {
+      type: 'module',
+      name: 'kq-agent-host',
+    })
   return {
     postMessage: (message) => worker.port.postMessage(message),
     setOnMessage: (listener) => {
@@ -41,11 +43,13 @@ function createSharedWorkerChannel(): WorkerChannel {
 }
 
 /** 单页面宿主：DedicatedWorker 自身就是消息端口。 */
-function createDedicatedWorkerChannel(): WorkerChannel {
-  const worker = new Worker(new URL('../agent-host.worker.ts', import.meta.url), {
-    type: 'module',
-    name: 'kq-agent-host',
-  })
+function createDedicatedWorkerChannel(supplied?: Worker): WorkerChannel {
+  const worker =
+    supplied ??
+    new Worker(new URL('../agent-host.worker.ts', import.meta.url), {
+      type: 'module',
+      name: 'kq-agent-host',
+    })
   return {
     postMessage: (message) => worker.postMessage(message),
     setOnMessage: (listener) => {
@@ -59,7 +63,11 @@ function createDedicatedWorkerChannel(): WorkerChannel {
 }
 
 /** 根据运行环境创建通道；两者都没有时明确报错。 */
-function createWorkerChannel(): WorkerChannel {
+function createWorkerChannel(worker?: Worker | SharedWorker): WorkerChannel {
+  if (worker)
+    return 'port' in worker
+      ? createSharedWorkerChannel(worker)
+      : createDedicatedWorkerChannel(worker)
   if (typeof SharedWorker === 'function') return createSharedWorkerChannel()
   if (typeof Worker === 'function') return createDedicatedWorkerChannel()
   throw new AgentRuntimeError(
@@ -73,8 +81,8 @@ function createWorkerChannel(): WorkerChannel {
  * 连接 Agent 宿主 worker。
  * @returns 页面侧传输端口。
  */
-export function connectAgentWorkerTransport(): AgentHostTransport {
-  const channel = createWorkerChannel()
+export function connectAgentWorkerTransport(worker?: Worker | SharedWorker): AgentHostTransport {
+  const channel = createWorkerChannel(worker)
   const listeners = new Set<(message: AgentHostMessage) => void>()
   const errorListeners = new Set<(error: AgentRuntimeError) => void>()
 

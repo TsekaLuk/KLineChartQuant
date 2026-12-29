@@ -160,11 +160,17 @@ export {
 // Interaction primitives (overlay, toast + undo, textarea)
 // ---------------------------------------------------------------------------
 
+export { default as BaseButton } from '@vue-src/components/common/button/BaseButton.vue'
+export { default as BaseIconButton } from '@vue-src/components/common/button/BaseIconButton.vue'
 export { default as BaseModal } from '@vue-src/components/common/dialog/BaseModal.vue'
+export { default as BaseEmptyState } from '@vue-src/components/common/feedback/BaseEmptyState.vue'
 export { default as ToastViewport } from '@vue-src/components/common/feedback/ToastViewport.vue'
+export { default as BaseInput } from '@vue-src/components/common/form/BaseInput.vue'
 export { default as BaseTextarea } from '@vue-src/components/common/form/BaseTextarea.vue'
+export { default as ToggleSwitch } from '@vue-src/components/common/form/ToggleSwitch.vue'
 export { default as BasePopover } from '@vue-src/components/common/overlay/BasePopover.vue'
 export { default as BaseTooltip } from '@vue-src/components/common/overlay/BaseTooltip.vue'
+export { default as BaseTabs } from '@vue-src/components/common/tabs/BaseTabs.vue'
 export {
   type AnchoredPlacement,
   type UseAnchoredPopoverOptions,
@@ -199,8 +205,11 @@ export { formatTimeInTimeZone } from '@363045841yyt/klinechart-core'
 export type { ChartSettings } from '@363045841yyt/klinechart-core/config'
 export type { MarketDataConfiguration } from '@363045841yyt/klinechart-core/market-data'
 export {
+  createBinanceMarketDataProvider,
   createBuiltinMarketDataContext,
+  createGotdxMarketDataProvider,
   createMockDataSource,
+  createTradingviewMarketDataProvider,
 } from '@363045841yyt/klinechart-core/market-data/sources'
 export { createPersistedMarketDataHost } from '@vue-src/features/market/impl/persisted-market-data-host.js'
 export type { PersistedMarketDataHost } from '@vue-src/features/market/types.js'
@@ -213,6 +222,7 @@ export {
   createSidePanelSideStorage,
   createSidePanelWidthStorage,
 } from './features/side-panel/impl/side-panel-storage.js'
+export { default as SidePanelHeader } from './features/side-panel/SidePanelHeader.vue'
 export { default as SidePanelShell } from './features/side-panel/SidePanelShell.vue'
 export type {
   SidePanelDefinition,
@@ -428,6 +438,10 @@ export function useIndicatorSelector(controller: ChartController): {
 
 export { CORE_VERSION, VERSION } from '@vue-src/version.js'
 export {
+  MARKET_BADGE_SVG_URLS,
+  resolveKnownBrandLogoUrl,
+} from './components/symbol/logo/impl/knownBrandLogos.js'
+export {
   resolveSymbolLogo,
   symbolMonogram,
 } from './components/symbol/logo/impl/resolveSymbolLogo.js'
@@ -445,6 +459,7 @@ export type {
 export {
   getKlcIconComponent,
   getKlcIconSpec,
+  IconCalendar,
   KLC_ALL_ICON_SPECS,
   KLC_ICONS,
   KlcIcon,

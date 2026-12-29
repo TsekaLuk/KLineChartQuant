@@ -49,6 +49,8 @@
         </div>
       </div>
       <TopToolbar
+        :replay-active="replayOpen"
+        @toggle-replay="replayOpen = !replayOpen"
         v-if="!mobileMenuVisible"
         :layout-controller="controller"
         :is-fullscreen="isFullscreen"
@@ -417,6 +419,7 @@
                 :hovered-axis-id="hoveredAxisId"
               />
             </div>
+              <BarReplayOverlay v-model:active="replayOpen" :controller="controller" />
             </div>
             <SecondaryChartPane
               v-for="(cellId, cellIdx) in multiGrid.secondaryCellIds.value"
@@ -446,11 +449,41 @@
               @crosshair-move="onSecondaryCrosshairMove"
             />
           </div>
-          <RangePresetBar
-            v-if="!mobileMenuVisible"
-            :controller="controller"
-            :supported-periods="supportedPeriods"
+          <MarketScreenerDrawer
+            v-if="bottomDrawer === 'screener'"
+            :runtime="props.runtime"
+            :active-symbol="currentSymbolCode"
+            :pending-symbol="chartSwitching ? currentSymbolCode : null"
+            :active-period="kLineLevel"
+            :active-adjust="kLineAdjust"
+            @select-symbol="onSymbolChange"
+            @close="bottomDrawer = 'none'"
           />
+          <StrategyTesterDrawer
+            v-else-if="bottomDrawer === 'tester'"
+            :controller="resolveSymbolTargetController()"
+            @close="bottomDrawer = 'none'"
+          />
+          <RangePresetBar v-if="!mobileMenuVisible" :controller="resolveSymbolTargetController()" :supported-periods="supportedPeriods">
+            <template #end>
+              <BaseButton
+                variant="chip"
+                :aria-pressed="bottomDrawer === 'screener'"
+                @click="toggleBottomDrawer('screener')"
+              >
+                <IconTablerRadar2 class="tester-trigger-icon" aria-hidden="true" />
+                <span>筛选器</span>
+              </BaseButton>
+              <BaseButton
+                variant="chip"
+                :aria-pressed="bottomDrawer === 'tester'"
+                @click="toggleBottomDrawer('tester')"
+              >
+                <IconTablerChartArrowsVertical class="tester-trigger-icon" aria-hidden="true" />
+                <span>策略测试器</span>
+              </BaseButton>
+            </template>
+          </RangePresetBar>
         </div>
       </div>
       <MobileMenuDock v-if="mobileMenuVisible" @settings="openSettingsFromMobileDock" />
@@ -641,9 +674,9 @@
   import PriceAlertDialog from '@vue-src/components/alert/PriceAlertDialog.vue'
   import { useChartAlerts } from '@vue-src/composables/alerts/useChartAlerts.js'
   import { useAggregationSources } from '@vue-src/composables/market/useAggregationSources.js'
-  import { provideThemeMode, THEME_MODE } from '@vue-src/composables/theme/useThemeMode.js'
   import { provideMarketDataContext } from '@vue-src/composables/market/useMarketDataContext.js'
   import { useMarketDataSourceCatalog } from '@vue-src/composables/market/useMarketDataSourceCatalog.js'
+  import { provideThemeMode, THEME_MODE } from '@vue-src/composables/theme/useThemeMode.js'
   import { provideToast, TOAST_STORE_KEY, useToast } from '@vue-src/composables/toast/useToast.js'
   import { useDeviceEnvironment } from '@vue-src/composables/useDeviceEnvironment.js'
   import { PROJECT_REPOSITORY_URL } from '@vue-src/productLinks.js'
@@ -675,10 +708,12 @@
   import './tooltip.css'
   import PaneAxisControls from '@vue-src/components/chart/settings/PaneAxisControls.vue'
   import CommandPalette from '@vue-src/components/commands/CommandPalette.vue'
+  import BaseButton from '@vue-src/components/common/button/BaseButton.vue'
   import ToastViewport from '@vue-src/components/common/feedback/ToastViewport.vue'
   import type { DropMenuGroup, MenuAnchor } from '@vue-src/components/common/menu/dropMenuTypes.js'
   import MenuSurface from '@vue-src/components/common/menu/MenuSurface.vue'
   import { useMenuAnchor } from '@vue-src/components/common/menu/useMenuAnchor.js'
+  import type { NavigatorTarget } from '@vue-src/components/common/navigation/types.js'
   import DrawingSettingsDialog from '@vue-src/components/drawing/DrawingSettingsDialog.vue'
   import DrawingStyleToolbar from '@vue-src/components/drawing/DrawingStyleToolbar.vue'
   import DrawingTemplateSaveDialog from '@vue-src/components/drawing/settings/DrawingTemplateSaveDialog.vue'
@@ -690,46 +725,59 @@
     openIndicatorSelector,
   } from '@vue-src/components/indicator/impl/indicatorSelectorNavigation.js'
   import IndicatorTemplateMenu from '@vue-src/components/indicator/template/impl/IndicatorTemplateMenu.vue'
-  import CompareSymbolSelector from '@vue-src/components/symbol/CompareSymbolSelector.vue'
-  import SymbolSelector from '@vue-src/components/symbol/SymbolSelector.vue'
+  import BarReplayOverlay from '@vue-src/components/replay/BarReplayOverlay.vue'
   import ApplicationSettings from '@vue-src/components/settings/impl/ApplicationSettings.vue'
   import {
     hasSettingsHost,
     openSettings as openSettingsInNavigation,
     provideSettingsHost,
   } from '@vue-src/components/settings/navigation/impl/settingsNavigation.js'
+  import type { SettingsPageId } from '@vue-src/components/settings/types.js'
+  import CompareSymbolSelector from '@vue-src/components/symbol/CompareSymbolSelector.vue'
+  import SymbolSelector from '@vue-src/components/symbol/SymbolSelector.vue'
+  import { formatKLineLevelLabel, type KLineLevel } from '@vue-src/components/toolbar/kLineLevel.js'
   import {
-    type NavigationLayerKind,
-    useOrProvideNavigationService,
-  } from '@vue-src/features/navigation/index.js'
+    resolveSupportedKLineAdjustments,
+    resolveSupportedKLineLevels,
+  } from '@vue-src/components/toolbar/kLineOptions.js'
   import { useOrProvideHostShell } from '@vue-src/features/host-shell/index.js'
-  import {
-    MOBILE_MENU_ACTION,
-    type MobileMenuId,
-    type MobileMenus,
-  } from '@vue-src/features/mobile-menu/types.js'
-  import MobileMenuDock from '@vue-src/features/mobile-menu/impl/MobileMenuDock.vue'
-  import MobileMenuSheet from '@vue-src/features/mobile-menu/impl/MobileMenuSheet.vue'
   import {
     buildMobileMenus,
     isMobileDrawingToolId,
     isMobileKLineShapeValue,
     isMobileVolumeProfileValue,
   } from '@vue-src/features/mobile-menu/impl/buildMobileMenus.js'
-  import MobileLayoutSheet from '@vue-src/features/multi-chart/MobileLayoutSheet.vue'
+  import MobileMenuDock from '@vue-src/features/mobile-menu/impl/MobileMenuDock.vue'
+  import MobileMenuSheet from '@vue-src/features/mobile-menu/impl/MobileMenuSheet.vue'
+  import {
+    MOBILE_MENU_ACTION,
+    type MobileMenuId,
+    type MobileMenus,
+  } from '@vue-src/features/mobile-menu/types.js'
   import MobilePeriodSheet from '@vue-src/features/mobile-toolbar/impl/MobilePeriodSheet.vue'
-  import type { NavigatorTarget } from '@vue-src/components/common/navigation/types.js'
-  import type { SettingsPageId } from '@vue-src/components/settings/types.js'
+  import MobileLayoutSheet from '@vue-src/features/multi-chart/MobileLayoutSheet.vue'
   import {
-    formatKLineLevelLabel,
-    type KLineLevel,
-  } from '@vue-src/components/toolbar/kLineLevel.js'
+    type NavigationLayerKind,
+    useOrProvideNavigationService,
+  } from '@vue-src/features/navigation/index.js'
   import {
-    resolveSupportedKLineAdjustments,
-    resolveSupportedKLineLevels,
-  } from '@vue-src/components/toolbar/kLineOptions.js'
-  import { IconChevronDown } from '@vue-src/icons/index.js'
+    IconChevronDown,
+    IconChartArrowsVertical as IconTablerChartArrowsVertical,
+    IconRadar2 as IconTablerRadar2,
+  } from '@vue-src/icons/index.js'
   import CanvasToolbarStack from './CanvasToolbarStack.vue'
+
+  const StrategyTesterDrawer = defineAsyncComponent(
+    () => import('@vue-src/components/backtest/StrategyTesterDrawer.vue'),
+  )
+  const MarketScreenerDrawer = defineAsyncComponent(
+    () => import('@vue-src/components/screener/MarketScreenerDrawer.vue'),
+  )
+  const bottomDrawer = shallowRef<'none' | 'screener' | 'tester'>('none')
+  const replayOpen = shallowRef(false)
+  function toggleBottomDrawer(target: 'screener' | 'tester'): void {
+    bottomDrawer.value = bottomDrawer.value === target ? 'none' : target
+  }
 
   const ScriptEditorHost = defineAsyncComponent(
     () => import('@vue-src/components/script/ScriptEditorHost.vue'),
@@ -1469,7 +1517,9 @@
     (ctrl) => ctrl.axisLayout,
     () => createEmptyChartAxisLayout(props.bottomAxisHeight),
   )
-  const leftAxisBands = computed(() => axisLayout.value.bands.filter((band) => band.side === 'left'))
+  const leftAxisBands = computed(() =>
+    axisLayout.value.bands.filter((band) => band.side === 'left'),
+  )
   const rightAxisBands = computed(() =>
     axisLayout.value.bands.filter((band) => band.side === 'right'),
   )
@@ -1536,10 +1586,7 @@
   }
 
   /** 新建草稿并进入编辑详情页。 */
-  function openBlankScriptEditor(
-    kind?: 'indicator' | 'alert' | 'library',
-    folder?: string,
-  ): void {
+  function openBlankScriptEditor(kind?: 'indicator' | 'alert' | 'library', folder?: string): void {
     if (scriptEditorSaving.value) return
     scriptEditorSession.openBlank(kind, folder)
     openScriptEditorInNavigation(navigation, { page: 'editor' })
@@ -1875,9 +1922,7 @@
   )
   const periodSheetOpen = computed(() => hasLayer('periodSheet'))
   const layoutSheetOpen = computed(() => hasLayer('layoutSheet'))
-  const mobileSupportedLevels = computed(() =>
-    resolveSupportedKLineLevels(currentSymbolItem.value),
-  )
+  const mobileSupportedLevels = computed(() => resolveSupportedKLineLevels(currentSymbolItem.value))
   const mobileSupportedAdjustments = computed(() =>
     resolveSupportedKLineAdjustments(currentSymbolItem.value),
   )

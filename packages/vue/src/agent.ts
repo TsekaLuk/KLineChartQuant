@@ -6,6 +6,7 @@ export {
   getChartAgentClient,
 } from './features/agent/browser-agent/host/impl/agent-client.js'
 export type { ChartAgentClient } from './features/agent/browser-agent/host/impl/chart-agent-client.js'
+export { connectAgentWorkerTransport } from './features/agent/browser-agent/host/impl/worker-transport.js'
 export { default as AgentWorkspace } from './features/agent/components/AgentWorkspace.vue'
 export { useAgentWorkspace } from './features/agent/workspace/impl/use-agent-workspace.js'
 export {

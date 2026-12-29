@@ -25,6 +25,7 @@
         @controller-ready="onControllerReady"
         @theme-change="emit('theme-change', $event)"
       >
+        <template v-if="$slots['toolbar-start']" #toolbar-start><slot name="toolbar-start" /></template>
         <template #mobile-topbar-actions>
           <button
             v-if="agentPanel"
@@ -38,6 +39,7 @@
           <MobilePanelMenu :panels="menuPanels" />
         </template>
       </KlineChart>
+      <slot name="chart-overlay" />
     </template>
 
     <template v-if="agent" #panel-agent="{ side, close }">
@@ -53,15 +55,31 @@
         :search-symbols="searchSymbols"
         :aggregation-sources="aggregationSources"
         :enabled-source-names="enabledSourceNameSet"
-      />
+      >
+        <template v-if="$slots['cloud-alerts']" #cloud-alerts="slotProps">
+          <slot name="cloud-alerts" v-bind="slotProps" />
+        </template>
+      </AlertPanel>
     </template>
 
     <template #panel-watchlist>
       <WatchlistPanel @select="onWatchlistSelect" />
     </template>
 
+    <template #panel-orderbook>
+      <OrderBookPanel :controller="controller" />
+    </template>
+
     <template #panel-object-tree>
       <ObjectTreePanel :controller="controller" />
+    </template>
+
+    <template
+      v-for="extra in extraPanels ?? []"
+      :key="extra.id"
+      #[`panel-${extra.id}`]="{ side, close }"
+    >
+      <slot name="extra-panel" :id="extra.id" :controller="controller" :side="side" :close="close" />
     </template>
   </SidePanelShell>
   <ApplicationSettings :controller="controller" :initial-settings="chart?.settings">
@@ -75,36 +93,38 @@
   import type { ChartController } from '@363045841yyt/klinechart-core/controllers'
   import AlertPanel from '@vue-src/components/alert/AlertPanel.vue'
   import BaseButton from '@vue-src/components/common/button/BaseButton.vue'
+  import type { NavigatorTarget } from '@vue-src/components/common/navigation/types.js'
   import ApplicationSettings from '@vue-src/components/settings/impl/ApplicationSettings.vue'
   import {
     openSettings as openSettingsInNavigation,
     provideSettingsHost,
   } from '@vue-src/components/settings/navigation/impl/settingsNavigation.js'
-  import type { NavigatorTarget } from '@vue-src/components/common/navigation/types.js'
   import type { SettingsPageId } from '@vue-src/components/settings/types.js'
+  import { provideMarketDataContext } from '@vue-src/composables/market/useMarketDataContext.js'
   import { provideHostShell } from '@vue-src/features/host-shell/index.js'
   import { provideLayoutMode } from '@vue-src/features/layout/index.js'
   import { provideNavigationService } from '@vue-src/features/navigation/index.js'
-  import { provideMarketDataContext } from '@vue-src/composables/market/useMarketDataContext.js'
   import {
     IconBookmark24,
     IconSettings24 as IconSettings,
     IconSparkles,
     IconStack2,
     IconBell as IconTablerBell,
+    IconBook2 as IconTablerBook2,
   } from '@vue-src/icons/index.js'
   import { computed, defineAsyncComponent, shallowRef } from 'vue'
   import KlineChart from '../../components/chart/KLineChart.vue'
+  import OrderBookPanel from '../../components/orderflow/OrderBookPanel.vue'
   import WatchlistPanel from '../../components/watchlist/WatchlistPanel.vue'
   import { provideChartCommands } from '../../composables/commands/useCommands.js'
   import { useAggregationSources } from '../../composables/market/useAggregationSources.js'
   import { useMarketDataSourceCatalog } from '../../composables/market/useMarketDataSourceCatalog.js'
   import { useAppRuntime } from '../../composables/runtime/useAppRuntime.js'
-  import { useDeviceEnvironment } from '../../composables/useDeviceEnvironment.js'
   import { switchChartSymbol } from '../../composables/symbol/chartSymbolSwitch.js'
   import { createInstrumentSearch } from '../../composables/symbol/createInstrumentSearch.js'
   import type { SearchableSymbol } from '../../composables/symbol/useSymbolSearch.js'
   import { useToast } from '../../composables/toast/useToast.js'
+  import { useDeviceEnvironment } from '../../composables/useDeviceEnvironment.js'
   import { provideWatchlist } from '../../composables/watchlist/useWatchlist.js'
   import ObjectTreePanel from '../../features/object-tree/ObjectTreePanel.vue'
   import {
@@ -137,19 +157,20 @@
   const AGENT_PANEL_ID = 'agent'
   const ALERT_PANEL_ID = 'alert'
   const WATCHLIST_PANEL_ID = 'watchlist'
+  const ORDERBOOK_PANEL_ID = 'orderbook'
   const OBJECT_TREE_PANEL_ID = 'object-tree'
   const panels = computed<ReadonlyArray<SidePanelDefinition>>(() => [
     ...(props.agent ? [{ id: AGENT_PANEL_ID, label: 'Agent', icon: IconSparkles }] : []),
     ...(props.scripts ? [{ id: ALERT_PANEL_ID, label: '警报', icon: IconTablerBell }] : []),
     { id: WATCHLIST_PANEL_ID, label: '自选股', icon: IconBookmark24 },
-    { id: OBJECT_TREE_PANEL_ID, label: '对象树', icon: IconStack2 },
+    { id: ORDERBOOK_PANEL_ID, label: '盘口与成交', icon: IconTablerBook2 },
+    ...(props.extraPanels ?? []),
+    { id: OBJECT_TREE_PANEL_ID, label: '对象树与数值窗', icon: IconStack2 },
   ])
   const initialPanel = props.agent && props.initialAgentPanelOpen ? AGENT_PANEL_ID : null
   /** 顶部独立 Agent 入口与聚合菜单其余面板分组，避免 Agent 在菜单里重复出现。 */
   const agentPanel = computed(() => panels.value.find((panel) => panel.id === AGENT_PANEL_ID))
-  const menuPanels = computed(() =>
-    panels.value.filter((panel) => panel.id !== AGENT_PANEL_ID),
-  )
+  const menuPanels = computed(() => panels.value.filter((panel) => panel.id !== AGENT_PANEL_ID))
 
   const controller = shallowRef<ChartController | null>(null)
   const navigation = provideNavigationService()

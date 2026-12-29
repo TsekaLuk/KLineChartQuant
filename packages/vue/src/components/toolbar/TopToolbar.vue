@@ -66,6 +66,14 @@
         @update:model-value="emit('kLineShapeChange', $event)"
         @update:volume-profile-mode="emit('volumeProfileModeChange', $event)"
       />
+      <BaseIconButton
+        class="top-toolbar__item"
+        label="历史回放"
+        :aria-pressed="replayActive"
+        @click="emit('toggleReplay')"
+      >
+        <IconRewindBackward10 />
+      </BaseIconButton>
       <IndicatorTemplateMenu
         v-if="!showBackButton"
         class="top-toolbar__item"
@@ -189,6 +197,7 @@
   import type { AggregationSourceDefinition } from '@vue-src/composables/market/useAggregationSources.js'
   import type { SymbolSearchFn } from '@vue-src/composables/symbol/useSymbolSearch.js'
   import {
+    IconRewindBackward10,
     IconArrowBackUp as IconTablerArrowBackUp,
     IconArrowForwardUp as IconTablerArrowForwardUp,
     IconArrowLeft as IconTablerArrowLeft,
@@ -204,10 +213,7 @@
   import KLineLevelDropdown from './KLineLevelDropdown.vue'
   import KLineShapeDropdown from './KLineShapeDropdown.vue'
   import { type KLineLevel } from './kLineLevel'
-  import {
-    resolveSupportedKLineAdjustments,
-    resolveSupportedKLineLevels,
-  } from './kLineOptions'
+  import { resolveSupportedKLineAdjustments, resolveSupportedKLineLevels } from './kLineOptions'
 
   export type { SymbolItem }
 
@@ -290,6 +296,7 @@
 
   const props = withDefaults(
     defineProps<{
+      replayActive?: boolean
       layoutController?: ChartController | null
       symbol?: string
       symbolItem?: SymbolItem
@@ -343,6 +350,7 @@
     (e: 'toggleFullscreen'): void
     (e: 'footprintSettings'): void
     (e: 'manageSources'): void
+    (e: 'toggleReplay'): void
     (e: 'toggleIndicator'): void
     (e: 'screenshot', action: ChartScreenshotAction): void
   }>()

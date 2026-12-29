@@ -4,6 +4,7 @@ import type { KLinePeriod } from '@363045841yyt/klinechart-core/market-data'
 import type { NavigatorTarget } from '@vue-src/components/common/navigation/types.js'
 import type { SettingsPageId } from '@vue-src/components/settings/types.js'
 import type KlineChart from '../components/chart/KLineChart.vue'
+import type { SidePanelDefinition } from '../features/side-panel/types.js'
 
 export interface KlineWorkbenchProps {
   /** 默认启用 Agent；关闭后不创建浏览器 Agent 宿主。 */
@@ -29,6 +30,8 @@ export interface KlineWorkbenchProps {
   restoreLayout?: boolean
   /** 布局归档持有者的稳定身份。 */
   layoutStorageId?: string
+  /** 宿主追加到侧边菜单栏的自定义面板条目（例如财经日历），与内置面板共用互斥抽屉。 */
+  extraPanels?: ReadonlyArray<SidePanelDefinition>
   chart?: Omit<InstanceType<typeof KlineChart>['$props'], 'runtime' | 'scriptsEnabled' | 'symbols'>
 }
 

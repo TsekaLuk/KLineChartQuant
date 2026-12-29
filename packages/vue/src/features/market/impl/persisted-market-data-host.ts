@@ -17,7 +17,9 @@ import type {
 import {
   createBuiltinMarketDataContext,
   createMockDataSource,
+  type HttpSourceOptions,
 } from '@363045841yyt/klinechart-core/market-data/sources'
+import { scopedPersistenceName } from '@363045841yyt/klinechart-core/persistence-scope'
 import type { PersistedMarketDataHost } from '../types.js'
 
 /** 当前配置文档的存储 key；改名会让已有配置失效。 */
@@ -88,7 +90,7 @@ const codec: PersistenceCodec<MarketDataConfiguration> = {
 function readLegacyDocument(): Record<string, unknown> | null {
   try {
     const parsed: unknown = JSON.parse(
-      globalThis.localStorage.getItem(LEGACY_CONNECTIONS_KEY) ?? 'null',
+      globalThis.localStorage.getItem(scopedPersistenceName(LEGACY_CONNECTIONS_KEY)) ?? 'null',
     )
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
@@ -99,7 +101,10 @@ function readLegacyDocument(): Record<string, unknown> | null {
 }
 
 /** 把旧版按 Provider 保存的目录地址迁移到当前目录，并移除来源的无效地址残留。 */
-function migrateLegacyConnections(context: MarketDataContext): void {
+function migrateLegacyConnections(
+  context: MarketDataContext,
+  resolveBaseUrl: (sourceId: string, stored: string) => string | undefined,
+): void {
   const legacy = readLegacyDocument()
   if (!legacy) return
   const known: unknown = legacy.known
@@ -122,7 +127,9 @@ function migrateLegacyConnections(context: MarketDataContext): void {
     )
       continue
     try {
-      context.applyConnection(connection.id, baseUrl)
+      const address = resolveBaseUrl(id, baseUrl)
+      if (address === undefined) continue
+      context.applyConnection(connection.id, address)
       migratedConnections.add(connection.id)
     } catch {
       // 无效的旧地址保留默认配置。
@@ -146,8 +153,24 @@ function attachPageRestore(context: MarketDataContext): () => void {
   }
 }
 
+export interface PersistedMarketDataHostOptions {
+  /** 宿主选择启用的数据源和初始连接。 */
+  createContext?: (options: HttpSourceOptions) => MarketDataContext
+  /** 迁移时将旧的部署地址重定向；返回 undefined 表示沿用新部署默认值。 */
+  resolveLegacyBaseUrl?: (sourceId: string, stored: string) => string | undefined
+}
+
+/** 源码预览默认注册内置源与预览源。 */
+function createPreviewContext(options: HttpSourceOptions): MarketDataContext {
+  const context = createBuiltinMarketDataContext(options)
+  context.registerDataSource(createMockDataSource())
+  return context
+}
+
 /** 装配浏览器行情宿主与配置持久化；配置变更后串行写回。 */
-export function createPersistedMarketDataHost(): PersistedMarketDataHost {
+export function createPersistedMarketDataHost(
+  options: PersistedMarketDataHostOptions = {},
+): PersistedMarketDataHost {
   const storage = createLocalStoragePersistence({ key: CONFIGURATION_KEY, codec })
   let saved: ReturnType<typeof storage.load> | undefined
   try {
@@ -159,17 +182,15 @@ export function createPersistedMarketDataHost(): PersistedMarketDataHost {
     )
     if (isKLineChartError(error, 'PERSISTENCE_CORRUPT')) saved = null
   }
-  const context = createBuiltinMarketDataContext({
+  const context = (options.createContext ?? createPreviewContext)({
     fetchImpl: (input, init) => globalThis.fetch(input, init),
     openEventStream,
   })
-  // 预览源是浏览器组合根的决定，不进通用装配。
-  context.registerDataSource(createMockDataSource())
   if (saved) context.restore(saved)
   const detachPageRestore = attachPageRestore(context)
   // 没有可恢复配置时先迁移旧地址，再落默认配置，避免下次启动重复迁移。
   if (saved === null) {
-    migrateLegacyConnections(context)
+    migrateLegacyConnections(context, options.resolveLegacyBaseUrl ?? ((_id, value) => value))
     save()
   }
   function save(): void {

@@ -11,7 +11,7 @@
         <BaseChip :tone="isConnected ? 'success' : 'neutral'">
           {{ isConnected ? text.connected : text.needsSetup }}
         </BaseChip>
-        <BaseIconButton
+        <BaseIconButton v-if="!provider.readOnly"
           :label="text.deleteProvider"
           tone="danger"
           :disabled="store.providerBusy"
@@ -26,7 +26,7 @@
       {{ store.errors.provider.message }}
     </p>
 
-    <section class="settings-group">
+    <section v-if="!provider.readOnly" class="settings-group">
       <h4 class="settings-group-title">{{ text.connectionSection }}</h4>
       <ProviderConnectionFields
         :draft="draft"
@@ -59,7 +59,8 @@
 
     <section class="settings-group">
       <h4 class="settings-group-title">{{ text.models }}</h4>
-      <ProviderModelSection
+      <p v-if="provider.readOnly">{{ provider.models.map((model) => model.name).join('、') }}</p>
+      <ProviderModelSection v-else
         :provider="provider"
         :catalog-state="catalogState"
         :models-error="store.errors.models"

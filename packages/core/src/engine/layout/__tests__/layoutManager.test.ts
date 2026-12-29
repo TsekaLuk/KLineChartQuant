@@ -40,6 +40,7 @@ beforeEach(async () => {
     chartDocumentDatabase.name,
     LEGACY_CHART_DOCUMENT_DATABASE_NAME,
     LEGACY_LAYOUT_DATABASE_NAME,
+    LEGACY_LAYOUT_DATABASE_NAME + '-v5',
   ]) {
     await new Promise<void>((resolve, reject) => {
       const request = indexedDB.deleteDatabase(name)
@@ -998,6 +999,60 @@ it('把旧 v8 与 v1 布局一次性翻译成 v2，旧记录保留', async () =>
 
     expect(await readLegacyArchive(LEGACY_CHART_DOCUMENT_DATABASE_NAME, 1)).not.toBeNull()
     expect(await readLegacyArchive(LEGACY_LAYOUT_DATABASE_NAME, 6)).not.toBeNull()
+  } finally {
+    await manager.dispose()
+    kernel.dispose()
+  }
+})
+
+it('默认页签迁移生产版独立库并保留回滚记录', async () => {
+  const name = LEGACY_LAYOUT_DATABASE_NAME + '-v5'
+  const archive = {
+    activeId: 'default',
+    autoSave: false,
+    documents: {
+      default: {
+        id: 'default',
+        name: '工作台',
+        version: 5,
+        workspaces: {
+          kline: { instances: [], paneSpecs: [] },
+          timeshare: { instances: [], paneSpecs: [] },
+        },
+        currentSymbol: {
+          instrument: { id: 'gotdx:stock:1:600519', source: 'gotdx', symbol: '600519' },
+          period: 'D',
+        },
+        settings: { theme: 'dark' },
+      },
+    },
+  }
+  await writeLegacyArchive(name, 4, archive)
+  // 恢复时控制器负责异步解析标的；只检查交给控制器的选择，内核尚未加载行情。
+  const kernel = createTestChartStateKernel()
+  let selection: LayoutSymbolSelection | null | undefined
+  const manager = new LayoutManager(
+    {
+      exportLayout: () => kernel.exportLayout(),
+      createLayout: () => kernel.createLayout(),
+      applyLayout: (document) => {
+        selection = document.currentSymbol
+        kernel.applyLayout(document)
+      },
+    },
+    { storageId: 'default' },
+  )
+  try {
+    await manager.initialize()
+    expect(manager.layoutSaveError.peek()).toBeNull()
+    expect(manager.layoutAutoSave.peek()).toBe(false)
+    expect(selection).toEqual({
+      source: 'gotdx',
+      instrumentId: 'gotdx:stock:1:600519',
+      symbol: '600519',
+      period: 'D',
+    })
+    expect(await readLegacyArchive(name, 4)).toEqual(archive)
   } finally {
     await manager.dispose()
     kernel.dispose()

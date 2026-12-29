@@ -37,6 +37,8 @@ export interface ProviderConnectionView {
 
 /** 一份完整提供商的只读视图；所有提供商同时可用，不存在激活项。 */
 export interface ProviderView {
+  /** 宿主管理的只读配置。 */
+  readonly readOnly?: boolean
   id: string
   name: string
   connection: ProviderConnectionView | null
@@ -58,8 +60,7 @@ export interface ProviderModelSelection {
 
 /** 标题总结模型：跟随当前运行模型，或使用模型池中的固定模型。 */
 export type TitleModelSelection =
-  | { kind: 'session' }
-  | { kind: 'fixed'; providerId: string; modelId: string }
+  { kind: 'session' } | { kind: 'fixed'; providerId: string; modelId: string }
 
 /** 全部提供商与全局模型选择的完整只读快照；页面渲染 Provider 的唯一事实来源。 */
 export interface ProviderSnapshot {

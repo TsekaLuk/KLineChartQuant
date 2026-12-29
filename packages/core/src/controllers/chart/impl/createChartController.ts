@@ -11,7 +11,7 @@ import { LayoutManager } from '@/engine/layout/impl/layoutManager.js'
 import { selectLayoutSettings } from '@/engine/layout/impl/layoutSettings.js'
 import { layoutSymbolFromSpec } from '@/engine/layout/impl/layoutSymbol.js'
 import { MAIN_PANE_ID } from '@/engine/pane/types.js'
-import { CONTROLLER_ERROR_CODES, KLineChartError } from '@/errors.js'
+import { CONTROLLER_ERROR_CODES, GENERIC_ERROR_CODES, KLineChartError } from '@/errors.js'
 import { formatDrawingAnchorTime } from '@/features/agent/impl/drawingAnchorTime.js'
 import {
   type ChartAgentDrawingScope,
@@ -288,9 +288,76 @@ export async function createChartController(opts: ChartMountOptions): Promise<Ch
   })
   const formatAnchorTime = (timestamp: number): string =>
     formatDrawingAnchorTime(timestamp, chartTimezone())
+  const rawMarket = chart.getMarketData()
+  /** 分时接口和脚本对象没有回放时点参数，不允许通过独立查询读到未来数据。 */
+  function requireLiveQuery(): void {
+    if (chart.replayCutoff.peek() !== null)
+      throw new KLineChartError(GENERIC_ERROR_CODES.INVALID_STATE, '该查询需要退出历史回放')
+  }
+  const replayGuardedMarket: Pick<
+    typeof rawMarket,
+    'queryBarsWindow' | 'queryTimeShare' | 'queryTimeShareRange'
+  > = {
+    queryBarsWindow: async (request) => {
+      const result = await rawMarket.queryBarsWindow(request)
+      const cutoff = chart.replayCutoff.peek()
+      if (cutoff === null) return result
+      const filtered = result.series.data.filter((bar) => bar.timestamp <= cutoff)
+      return {
+        ...result,
+        series: {
+          ...result.series,
+          data: filtered,
+        },
+      }
+    },
+    queryTimeShare: async (request) => {
+      requireLiveQuery()
+      const data = await rawMarket.queryTimeShare(request)
+      requireLiveQuery()
+      return data
+    },
+    queryTimeShareRange: async (request) => {
+      requireLiveQuery()
+      const data = await rawMarket.queryTimeShareRange(request)
+      requireLiveQuery()
+      return data
+    },
+  }
+  const replayGuardedIndicatorFacade = {
+    add: (
+      definitionId: string,
+      inputs?: Readonly<Record<string, unknown>>,
+      placement?: import('@/engine/pane/types.js').IndicatorPlacement,
+    ) => chart.indicators.add(definitionId, inputs, placement),
+    update: (
+      instanceId: string,
+      patch: {
+        indicatorId?: string
+        params?: Readonly<Record<string, unknown>>
+        hidden?: boolean
+      },
+    ) => chart.indicators.update(instanceId, patch),
+    move: (instanceId: string, target: { kind: 'pane'; paneId: string; index?: number }) =>
+      chart.indicators.move(instanceId, target),
+    remove: (instanceId: string) => chart.indicators.remove(instanceId),
+    instances: chart.indicators.instances,
+    readSeries: async (
+      request: {
+        readonly definitionId: string
+        readonly inputs?: Readonly<Record<string, unknown>>
+      },
+      signal: AbortSignal,
+    ) => {
+      requireLiveQuery()
+      const result = await chart.indicators.readSeries(request, signal)
+      requireLiveQuery()
+      return result
+    },
+  }
   const agentTools = createChartAgentToolDeps({
     indicators: createChartAgentIndicatorCommands({
-      facade: chart.indicators,
+      facade: replayGuardedIndicatorFacade,
       panes: chart.panes,
       loadIndicators: (indicatorIds) => runtime.definitions.load(indicatorIds),
       resolveCanonicalId: (indicatorId) => {
@@ -327,7 +394,7 @@ export async function createChartController(opts: ChartMountOptions): Promise<Ch
           ...(input.sources === undefined ? {} : { sources: input.sources }),
           ...(input.signal === undefined ? {} : { signal: input.signal }),
         }),
-      market: chart.getMarketData(),
+      market: replayGuardedMarket,
       now: Date.now,
       formatter: marketFormatter,
     }),
@@ -341,6 +408,7 @@ export async function createChartController(opts: ChartMountOptions): Promise<Ch
     selectedRange: chart.selectedRange,
     drawings: chart.drawing.drawings,
     selectedDrawingIds: chart.drawing.selectedIds,
+    replayCutoff: chart.replayCutoff,
     readPaneRow,
     formatAnchorTime,
     tools: agentTools,
@@ -408,6 +476,7 @@ export async function createChartController(opts: ChartMountOptions): Promise<Ch
     rightAxisEffectiveWidth: chart.rightAxisEffectiveWidth,
     leftAxisEffectiveWidth: chart.leftAxisEffectiveWidth,
     data: chart.data,
+    replayCutoff: chart.replayCutoff,
     withIndicatorData: (compute) => chart.withIndicatorData(compute),
     switching: chart.switching,
     dataLoading: chart.loading,

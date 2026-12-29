@@ -6,6 +6,7 @@
  */
 
 import type { TimeframeVisibility } from '@363045841yyt/klinechart-plot-contracts'
+import { scopedPersistenceName } from '@/foundation/persistence/persistence-scope.js'
 import { type ChartSettings, normalizeSettings } from '../../../foundation/config/chartSettings.js'
 import {
   isPriceAxisRangeMode,
@@ -202,7 +203,9 @@ function readViewport(
 function readCurrentSymbol(value: unknown): LayoutSymbolSelection | null | undefined {
   if (value === null) return null
   if (!isRecord(value)) return undefined
-  const { source, instrumentId, symbol } = value
+  const { source, instrumentId, symbol } = isRecord(value.instrument)
+    ? { ...value.instrument, instrumentId: value.instrument.id }
+    : value
   if (typeof source !== 'string' || typeof instrumentId !== 'string' || typeof symbol !== 'string')
     return undefined
   return {
@@ -520,7 +523,7 @@ function convertV8Document(
   id: string,
   name: string,
 ): NamedLayoutDocument | null {
-  if (raw.version !== 8 || !isRecord(raw.workspaces)) return null
+  if ((raw.version !== 8 && raw.version !== 5) || !isRecord(raw.workspaces)) return null
   const settings = isRecord(raw.settings) ? raw.settings : {}
   const systemObjects = readSystemObjects(raw.systemObjects)
   const pricePaneId =
@@ -564,7 +567,7 @@ function convertLegacyArchive(value: unknown): LayoutArchive | null {
     const converted =
       rawDocument.version === 1
         ? convertV1Document(rawDocument, id, rawDocument.name)
-        : rawDocument.version === 8
+        : rawDocument.version === 8 || rawDocument.version === 5
           ? convertV8Document(rawDocument, id, rawDocument.name)
           : null
     if (converted) documents[id] = converted
@@ -648,7 +651,7 @@ async function openExistingDatabase(name: string): Promise<IDBDatabase | null> {
 
 /** 读取旧库 layouts store 的原始记录；库或 store 不存在时返回 undefined。 */
 async function readLegacyRecord(name: string, key: DocumentKey): Promise<unknown> {
-  const database = await openExistingDatabase(name)
+  const database = await openExistingDatabase(scopedPersistenceName(name))
   if (!database) return undefined
   try {
     if (!database.objectStoreNames.contains(STORE_NAME)) return undefined
@@ -679,7 +682,10 @@ export async function migrateLegacyLayoutArchive(options: {
     options.storageId === undefined ? 'documents' : ['documents', options.storageId]
   const readArchive = async (name: string): Promise<LayoutArchive | null> => {
     try {
-      const raw = await readLegacyRecord(name, key)
+      let raw = await readLegacyRecord(name, key)
+      if (raw === undefined && options.storageId === DEFAULT_LAYOUT_ID) {
+        raw = await readLegacyRecord(name, 'documents')
+      }
       if (raw === undefined) return null
       const converted = convertLegacyArchive(raw)
       // 记录存在但一条文档都转换不出来时，明确报告，避免静默从默认布局开始。
@@ -689,6 +695,12 @@ export async function migrateLegacyLayoutArchive(options: {
       options.report(error)
       return null
     }
+  }
+  // 生产 v5 比本产品切换前保留的旧档案新，按工作区与标签精确读取。
+  const production = await readArchive(LEGACY_LAYOUT_DATABASE_NAME + '-v5')
+  if (production) {
+    await options.target.write(production)
+    return
   }
   const v1 = await readArchive(LEGACY_CHART_DOCUMENT_DATABASE_NAME)
   const v8 = await readArchive(LEGACY_LAYOUT_DATABASE_NAME)

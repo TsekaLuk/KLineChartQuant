@@ -6,6 +6,10 @@
 
 import { AgentHost } from '../../host/impl/agent-host.js'
 import { AgentSettingsStore } from '../../host/impl/agent-settings.js'
+import {
+  type ManagedProviderOptions,
+  withManagedProvider,
+} from '../../host/impl/managed-provider.js'
 import { logProviderDiagnostic } from '../../provider-openai-compatible/diagnostics.js'
 import type { ProviderDiagnostic } from '../../provider-openai-compatible/types.js'
 import { startAgentHostInDedicatedWorker, startAgentHostInSharedWorker } from './host-worker.js'
@@ -18,6 +22,9 @@ export interface BrowserAgentHostOptions {
   readonly settingsDatabaseName?: string
   /** 会话数据库名，可替换用于隔离。 */
   readonly sessionDatabaseName?: string
+  readonly legacySessionDatabaseName?: string
+  readonly legacySettingsDatabaseName?: string
+  readonly managedProvider?: ManagedProviderOptions
   /** 可替换的 fetch，测试与诊断用。 */
   readonly fetch?: typeof globalThis.fetch
   /** 接收 Provider 诊断；默认输出到 worker 控制台。 */
@@ -34,17 +41,28 @@ function isSharedWorkerScope(value: unknown): boolean {
  * @returns 宿主实例，通常由 Worker 长期持有到进程结束。
  */
 export function startBrowserAgentHost(options: BrowserAgentHostOptions = {}): AgentHost {
-  const settings = new AgentSettingsStore(
-    createIndexedDbSettingsStorage(options.settingsDatabaseName),
-  )
+  const storage = createIndexedDbSettingsStorage(options.settingsDatabaseName)
+  const legacy = options.legacySettingsDatabaseName
+    ? createIndexedDbSettingsStorage(options.legacySettingsDatabaseName)
+    : null
+  const settings = new AgentSettingsStore({
+    read: async () => {
+      const document = await storage.read()
+      return document === null && legacy ? legacy.read() : document
+    },
+    write: (document) => storage.write(document),
+  })
   const hostOptions = {
-    settings,
+    settings: options.managedProvider
+      ? withManagedProvider(settings, options.managedProvider)
+      : settings,
     createSessions: () =>
-      createBrowserRuntimeSessions(
-        options.sessionDatabaseName === undefined
-          ? {}
-          : { databaseName: options.sessionDatabaseName },
-      ),
+      createBrowserRuntimeSessions({
+        ...(options.sessionDatabaseName ? { databaseName: options.sessionDatabaseName } : {}),
+        ...(options.legacySessionDatabaseName
+          ? { legacyDatabaseName: options.legacySessionDatabaseName }
+          : {}),
+      }),
     providerRuntime: 'browser' as const,
     diagnostics: options.diagnostics ?? logProviderDiagnostic,
     ...(options.fetch === undefined ? {} : { fetch: options.fetch }),

@@ -11,6 +11,7 @@ import {
   FOOTPRINT_TEXT_MODES,
   FOOTPRINT_TEXT_OPTIONS,
 } from '../../components/footprint/types.js'
+import { scopedPersistenceName } from '../persistence/persistence-scope.js'
 import type { SettingField, SettingValue } from '../settings/index.js'
 import { settingVisible } from '../settings/index.js'
 
@@ -442,3 +443,22 @@ import {
   normalizeColorPresetSettings,
 } from '../tokens/colorPresetSettings.js'
 import { detectRendererTier, type RendererTier } from '../utils/rendererCapability.js'
+
+export const APPEARANCE_STORAGE_KEY = '@363045841yyt/klinechart/appearance'
+
+/** 只接受声明过的模式；未保存或存储损坏时使用声明的默认值。 */
+export function readAppearanceMode(
+  value: string | null,
+  initial: ThemeMode = DEFAULT_THEME_MODE,
+): ThemeMode {
+  const option = THEME_MODE_OPTIONS.find((item) => item.value === value)
+  return option ? option.value : initial
+}
+
+/** 账户页与工作台共用作用域内偏好，读取时不触发写入。 */
+export function readWorkspaceAppearance(initial: ThemeMode): ThemeMode {
+  return readAppearanceMode(
+    localStorage.getItem(scopedPersistenceName(APPEARANCE_STORAGE_KEY)),
+    initial,
+  )
+}

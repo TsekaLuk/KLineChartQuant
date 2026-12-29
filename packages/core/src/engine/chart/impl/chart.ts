@@ -468,9 +468,7 @@ export class Chart {
   }
 
   /** 当前帧的绘图输入快照；命中路径与帧投影共用同一份锚点解析、投影与度量。 */
-  getDrawingFrame(
-    paneId: string,
-  ): import('../../../engine/drawing/index.js').DrawingFrame | null {
+  getDrawingFrame(paneId: string): import('../../../engine/drawing/index.js').DrawingFrame | null {
     return this.renderer.getDrawingFrame(paneId)
   }
 
@@ -590,6 +588,26 @@ export class Chart {
   /** 获取当前数据源（供 renderers 和 interaction 使用） */
   getData(): readonly KLineData[] {
     return this.dataManager.getData()
+  }
+
+  /** 回放截断时间戳信号；null 表示实时/全量历史模式。 */
+  get replayCutoff(): ReadonlySignal<number | null> {
+    return this.dataManager.replayCutoff
+  }
+
+  /** 读取未经回放截断的底层完整已缓存 K 线序列。 */
+  getRawData(): readonly KLineData[] {
+    return this.dataManager.getRawData()
+  }
+
+  /** 设置或退出 K 线历史回放截断点。 */
+  setReplayCutoff(timestamp: number | null): void {
+    this.dataManager.setReplayCutoff(timestamp)
+  }
+
+  /** 在底层缓存上按根数推进或回退历史回放截断点。 */
+  stepReplay(stepBars = 1): number | null {
+    return this.dataManager.stepReplay(stepBars)
   }
 
   /** 返回图表与 Agent 共用的实例级行情缓存。 */

@@ -54,6 +54,25 @@ describe('ChartDataManager coverage', () => {
     return fetch
   }
 
+  it('截断点早于首根时不泄露未来数据，步进和退出均保留底层缓存', async () => {
+    const start = Date.UTC(2025, 0, 1)
+    const dataset = [start, start + MS_PER_DAY, start + 2 * MS_PER_DAY]
+    const fetch = dailySource(dataset, () => 'exhausted', dataset.length)
+    manager = createTestChartDataManager(document).manager
+    manager.setPrimaryMarket(makeTestSymbolSpec('sh.600000'))
+    await vi.waitFor(() => expect(manager!.getData()).toHaveLength(dataset.length))
+    manager.setReplayCutoff(start - 1)
+    expect(manager.getData()).toHaveLength(0)
+    expect(manager.getRawData()).toHaveLength(dataset.length)
+    manager.setReplayCutoff(start)
+    expect(manager.getData()).toHaveLength(1)
+    expect(manager.stepReplay()).toBe(dataset[1])
+    expect(manager.getData()).toHaveLength(2)
+    manager.setReplayCutoff(null)
+    expect(manager.getData()).toEqual(manager.getRawData())
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
   it.each([
     ['a covered lower bound', (start: number) => start, 'covered'],
     ['a negative infinite lower bound', () => Number.NEGATIVE_INFINITY, 'exhausted'],

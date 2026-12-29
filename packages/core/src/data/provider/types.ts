@@ -3,7 +3,6 @@
  * 数据源适配器负责把私有协议转换为这些类型，图表和 UI 不解析上游字段。
  */
 
-import { KLinePeriod, isKLinePeriod } from '@363045841yyt/klinechart-plot-contracts'
 import type {
   OptionChainData,
   OptionChainRequest,
@@ -13,10 +12,11 @@ import type {
   OptionMetricsRequest,
   OptionSurface,
 } from '@363045841yyt/klinechart-plot-contracts'
+import { isKLinePeriod, KLinePeriod } from '@363045841yyt/klinechart-plot-contracts'
 import type { KLineData, TimeShareData } from '../../foundation/types/bar.js'
 import type { MarketSessionConfig } from '../../foundation/utils/sessionTimeLabels.js'
-import type { StreamTransports } from '../stream/types.js'
 import type { FootprintCapability, FootprintDataSource } from '../footprint/types.js'
+import type { StreamTransports } from '../stream/types.js'
 
 /**
  * 前端可识别的品种类别；unknown 用于尚未完成语义归一化的数据源品种。
@@ -58,7 +58,7 @@ export function isFilterableInstrumentType(
 }
 
 /** 周期类型与标准别名统一从 plot-contracts 重新导出，宿主不再定义第二套。 */
-export { KLinePeriod, isKLinePeriod }
+export { isKLinePeriod, KLinePeriod }
 
 /** 保留上游原生周期边界的聚合方式。 */
 export const ORIGINAL_BAR_AGGREGATION = 'original'
@@ -408,6 +408,8 @@ export interface OptionDataSource {
 
 /** 按能力组合的数据源接口，缺失模块表示数据源不支持该能力。 */
 export interface MarketDataProvider {
+  /** 交易所专有通道独立于跨源 bars / quotes。 */
+  readonly orderFlow?: import('../order-flow/types.js').OrderFlowSource
   readonly footprint?: FootprintDataSource
   readonly source: DataSourceDescriptor
   /** 探测数据源可用性并返回本次检查结果。 */

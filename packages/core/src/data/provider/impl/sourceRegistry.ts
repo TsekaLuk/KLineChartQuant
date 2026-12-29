@@ -63,7 +63,7 @@ export const dataSourceRegistry = {
     description:
       'Tradingview data connector, source: https://github.com/363045841/Baostock-Tradingview-Connector',
     defaultBaseUrl: 'http://127.0.0.1:8000',
-    streams: ['quotes'],
+    streams: ['bars'],
   },
   mt5: {
     id: DataSource.mt5,

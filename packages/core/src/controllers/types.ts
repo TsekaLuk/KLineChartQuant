@@ -41,9 +41,9 @@ export type {
 } from '../foundation/settings/index.js'
 
 import type { CoverageResult } from '../data/buffer/types.js'
+import type { ChartAxisBandKind, ChartAxisLayout } from '../engine/axisLayout/types.js'
 import type { IndicatorTemplateApi } from '../engine/indicatorTemplate/types.js'
 import type { LayoutApi } from '../engine/layout/types.js'
-import type { ChartAxisBandKind, ChartAxisLayout } from '../engine/axisLayout/types.js'
 import type {
   IndicatorPlacement,
   InstanceMoveTarget,
@@ -114,7 +114,11 @@ export type {
 // long-term; the legacy types re-export from here once migration completes)
 // ---------------------------------------------------------------------------
 
-export type { ChartAxisBand, ChartAxisBandKind, ChartAxisLayout } from '../engine/axisLayout/types.js'
+export type {
+  ChartAxisBand,
+  ChartAxisBandKind,
+  ChartAxisLayout,
+} from '../engine/axisLayout/types.js'
 export type { InstanceMoveTarget, PaneGeometry, PaneSpec }
 
 // ---------------------------------------------------------------------------
@@ -442,6 +446,8 @@ export interface ChartController
   readonly data: ReadonlySignal<ReadonlyArray<KLineData>>
   /** 主序列切换进行中：新选择已提交、首屏数据尚未就绪；宿主据此派生加载态。 */
   readonly switching: ReadonlySignal<boolean>
+  /** 回放截断时间，实时模式下为空。 */
+  readonly replayCutoff: ReadonlySignal<number | null>
   readonly dataLoading: ReadonlySignal<boolean>
   /** 主品种最近一次显式拉取失败原因；成功或重置后为 null */
   readonly dataError: ReadonlySignal<string | null>
@@ -551,6 +557,12 @@ export interface ChartController
   /** 清除当前图表实例的行情缓存。 */
   clearMarketDataCache(): void
   getData(): ReadonlyArray<KLineData>
+  /** 读取未经历史回放截断的底层完整缓存序列。 */
+  getRawData(): ReadonlyArray<KLineData>
+  /** 设置或清除历史回放截断点（无未来函数隔离同步生效）。 */
+  setReplayCutoff(timestamp: number | null): void
+  /** 在已加载缓存上按根数步进历史回放截断点。 */
+  stepReplay(stepBars?: number): number | null
   /** 返回 K 线逻辑索引对应的时间戳，供双击切换分时等 UI 操作使用。 */
   getTimestampAtLogicalIndex(index: number): number | null
   getZoomLevelCount(): number

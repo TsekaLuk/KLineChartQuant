@@ -20,6 +20,8 @@ export interface AgentProviderConnection {
 
 /** 一个已保存的 Provider；所有 Provider 同时可用，不存在激活标记。 */
 export interface AgentProvider {
+  /** 宿主管理的只读配置。 */
+  readonly readOnly?: boolean
   id: string
   name: string
   apiKey: string

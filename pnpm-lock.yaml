@@ -287,6 +287,9 @@ importers:
       '@types/node':
         specifier: ^26.6.12
         version: 26.6.12
+      fake-indexeddb:
+        specifier: ^6.2.8
+        version: 6.2.9
       publint:
         specifier: ^0.3.21
         version: 0.3.25
@@ -760,6 +763,9 @@ importers:
       '@fontsource/outfit':
         specifier: ^5.3.1
         version: 5.3.1
+      '@types/d3-hierarchy':
+        specifier: ^3.1.7
+        version: 3.1.7
       '@typescript/vfs':
         specifier: ^1.6.6
         version: 1.6.6(supports-color@10.2.2)(typescript@6.0.3)
@@ -781,6 +787,9 @@ importers:
       comlink:
         specifier: ^4.4.2
         version: 4.4.2
+      d3-hierarchy:
+        specifier: ^3.1.3
+        version: 3.1.3
       dompurify:
         specifier: ^3.5.1
         version: 3.5.1
@@ -5260,6 +5269,9 @@ packages:
   '@types/convert-source-map@2.0.3':
     resolution: {integrity: sha512-ag0BfJLZf6CQz8VIuRIEYQ5Ggwk/82uvTQf27RcpyDNbY0Vw49LIPqAxk5tqYfrCs9xDaIMvl4aj7ZopnYL8bA==}
 
+  '@types/d3-hierarchy@3.1.7':
+    resolution: {integrity: sha512-tJFtNoYBtRtkNysX1Xq4sxtjK8YgoWUNpIiUee0/jHGRwqvzYxkq0hGVbbOGSz+JgFxxRu4K8nb3YpG3CMARtg==}
+
   '@types/debug@4.1.13':
     resolution: {integrity: sha512-KSVgmQmzMwPlmtljOomayoR89W4FynCAi3E8PPs7vmDVPe84hT+vGPKkJfThkmXs0x0jAaa9U8uW8bbfyS2fWw==}
 
@@ -6666,6 +6678,10 @@ packages:
   culori@4.0.2:
     resolution: {integrity: sha512-1+BhOB8ahCn4O0cep0Sh2l9KCOfOdY+BXJnKMHFFzDEouSr/el18QwXEMRlOj9UY5nCeA8UN3a/82rUWRBeyBw==}
     engines: {node: ^12.20.0 || ^14.13.1 || >=16.0.0}
+
+  d3-hierarchy@3.1.3:
+    resolution: {integrity: sha512-GRajN5ZcnEwYFWqqdzhG1qJ3+fDg6WWzk47TJg7ePY7yvYAgRfD2r1mUx+wviBOWuCwamCUzjwMSdato43jbGA==}
+    engines: {node: '>=12'}
 
   data-uri-to-buffer@4.0.1:
     resolution: {integrity: sha512-0R9ikRb668HB7QDxT1vkpuUBtqc53YyAwMwGeUFKRojY/NWKvdZ+9UYtRfGmhqNbRkTSVpMbmyhXipFFv2cb/A==}
@@ -16028,6 +16044,8 @@ snapshots:
 
   '@types/convert-source-map@2.0.3': {}
 
+  '@types/d3-hierarchy@3.1.7': {}
+
   '@types/debug@4.1.13':
     dependencies:
       '@types/ms': 2.1.0
@@ -17764,6 +17782,8 @@ snapshots:
   csstype@3.2.4: {}
 
   culori@4.0.2: {}
+
+  d3-hierarchy@3.1.3: {}
 
   data-uri-to-buffer@4.0.1: {}
 

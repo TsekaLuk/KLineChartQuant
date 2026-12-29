@@ -6,19 +6,22 @@ import type {
   BarCapability,
   BarsData,
   BarsRequest,
-  FootprintData as GeneratedFootprintData,
+  ErrorEnvelope,
   FootprintRequest,
-  InstrumentCapabilities,
+  Bar as GeneratedBar,
+  FootprintData as GeneratedFootprintData,
   InstrumentDescriptor as GeneratedInstrumentDescriptor,
+  ProtocolErrorCode as GeneratedProtocolErrorCode,
+  SourceCapabilities as GeneratedSourceCapabilities,
+  InstrumentCapabilities,
   InstrumentReference,
   InstrumentSearchData,
   InstrumentSearchRequest,
   KLineAdjustment,
   KLinePeriod,
   MarketModel,
-  ProtocolErrorCode as GeneratedProtocolErrorCode,
   ProbeData,
-  SourceCapabilities as GeneratedSourceCapabilities,
+  SuccessEnvelope,
   TimeShareData,
   TimeShareDay,
   TimeShareItem,
@@ -28,9 +31,6 @@ import type {
   TimeShareRequest,
   TradingCalendarData,
   TradingCalendarRequest,
-  Bar as GeneratedBar,
-  ErrorEnvelope,
-  SuccessEnvelope,
 } from './generated.js'
 
 // 协议名
@@ -39,7 +39,7 @@ export const V2_PROTOCOL_NAME = 'market-data-v2' as const
 export const V2_PROTOCOL_VERSION = '2' as const
 
 // v2 协议 HTTP 端点路径
-const V2_API_BASE = '/api/v2/market-data'
+export const V2_API_BASE = '/api/v2/market-data'
 
 /** v2 协议端点路径；wire 契约的唯一来源是 Schema 与端点表。 */
 export const V2_ENDPOINTS = {

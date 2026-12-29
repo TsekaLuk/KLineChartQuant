@@ -21,7 +21,9 @@ async function loadEditorPage(): Promise<EditorPageAssets> {
 
 /** 独立编辑器窗口的初始尺寸（px）。 */
 const DETACHED_WINDOW_SIZE = { width: 760, height: 560 } as const
-const WINDOW_START_TIMEOUT = 15000
+// 首次加载包含语言 Worker 的独立入口，慢速网络也应有足够的下载时间。
+const WINDOW_START_TIMEOUT = 60_000
+const WINDOW_CLOSE_CHECK_INTERVAL = 500
 
 /** 当前环境是否支持打开浏览器窗口。 */
 export function supportsDetachedWindow(): boolean {
@@ -61,6 +63,7 @@ export function openDetachedWindow(
   editorWindow.document.title = title
   const channel = new MessageChannel()
   let stopMirroring: (() => void) | undefined
+  let pageUrl: string | undefined
   let disposed = false
   let connected = false
   let resolveReady: () => void = () => {}
@@ -74,12 +77,19 @@ export function openDetachedWindow(
     WINDOW_START_TIMEOUT,
   )
 
+  // 导航会替换初始页面的事件监听器，接通前从宿主检查用户是否已取消打开。
+  const closeCheck = window.setInterval(() => {
+    if (editorWindow.closed) fail(new Error('独立编辑器窗口已关闭'))
+  }, WINDOW_CLOSE_CHECK_INTERVAL)
+
   /** 引导消息只接受本窗口和同源宿主，专用端口随后接管全部通信。 */
   function connect(event: MessageEvent<DetachedEditorConnection>): void {
     if (event.source !== editorWindow || event.origin !== window.location.origin) return
     if (event.data?.channel !== SCRIPT_EDITOR_WINDOW_CHANNEL || disposed || connected) return
     connected = true
     window.removeEventListener('message', connect)
+    revokePageUrl()
+    stopMirroring = mirrorDocumentShell(document, editorWindow.document, styleHost)
     editorWindow.postMessage({ channel: SCRIPT_EDITOR_WINDOW_CHANNEL }, window.location.origin, [
       channel.port2,
     ])
@@ -91,39 +101,33 @@ export function openDetachedWindow(
     dispose()
   }
 
-  /** 初始化期间关闭窗口时结束等待；运行后的关闭由页面发送最后一份草稿。 */
-  function onPageHide(): void {
-    if (!connected) fail(new Error('独立编辑器窗口已关闭'))
-  }
-
-  /** 页面入口执行错误通过打开操作反馈给宿主。 */
-  function onError(event: ErrorEvent): void {
-    fail(new Error(event.message || '独立编辑器启动失败'))
+  /** 导航完成后释放临时页面 URL。 */
+  function revokePageUrl(): void {
+    if (pageUrl !== undefined) URL.revokeObjectURL(pageUrl)
+    pageUrl = undefined
   }
 
   channel.port1.onmessage = (event: MessageEvent<DetachedEditorEvent>) => {
     if (disposed) return
     if (event.data.type === 'ready') {
       window.clearTimeout(timeout)
-      editorWindow.removeEventListener('error', onError)
+      window.clearInterval(closeCheck)
       resolveReady()
     } else {
       onMessage(event.data)
     }
   }
   window.addEventListener('message', connect)
-  editorWindow.addEventListener('pagehide', onPageHide)
-  editorWindow.addEventListener('error', onError)
 
   /** 主页面退出或组件卸载时，同时释放窗口与样式镜像。 */
   function dispose(): void {
     if (disposed) return
     disposed = true
     window.clearTimeout(timeout)
+    window.clearInterval(closeCheck)
     window.removeEventListener('message', connect)
     window.removeEventListener('pagehide', dispose)
-    editorWindow.removeEventListener('pagehide', onPageHide)
-    editorWindow.removeEventListener('error', onError)
+    revokePageUrl()
     rejectReady(new Error('独立编辑器窗口已关闭'))
     channel.port1.close()
     channel.port2.close()
@@ -131,17 +135,7 @@ export function openDetachedWindow(
     editorWindow.close()
   }
   window.addEventListener('pagehide', dispose)
-  editorWindow.document.open()
-  editorWindow.document.write(
-    '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body></body></html>',
-  )
-  editorWindow.document.close()
-  const base = editorWindow.document.createElement('base')
-  base.href = document.baseURI
-  editorWindow.document.head.prepend(base)
-  stopMirroring = mirrorDocumentShell(document, editorWindow.document, styleHost)
-
-  /** 资源清单到位后再注入样式与入口；等待期间窗口只显示空白文档。 */
+  /** 建立同源文档后由浏览器加载入口，避免初始空白窗口的模块解析依赖宿主。 */
   async function mountEditorPage(): Promise<void> {
     let page: EditorPageAssets
     try {
@@ -150,20 +144,30 @@ export function openDetachedWindow(
       if (!disposed) fail(error instanceof Error ? error : new Error('独立编辑器资源加载失败'))
       return
     }
-    if (disposed) return
+    if (disposed || editorWindow.closed) return
+    const shell = document.implementation.createHTMLDocument(title)
+    const viewport = shell.createElement('meta')
+    viewport.name = 'viewport'
+    viewport.content = 'width=device-width,initial-scale=1'
+    const base = shell.createElement('base')
+    base.href = document.baseURI
+    shell.head.append(base, viewport)
     for (const href of page.styles) {
-      const link = editorWindow.document.createElement('link')
+      const link = shell.createElement('link')
       link.rel = 'stylesheet'
       link.href = new URL(href, document.baseURI).href
-      editorWindow.document.head.append(link)
+      shell.head.append(link)
     }
-    const script = editorWindow.document.createElement('script')
+    const script = shell.createElement('script')
     script.type = 'module'
     script.src = new URL(page.script, document.baseURI).href
-    script.addEventListener('error', () => fail(new Error('独立编辑器入口加载失败')), {
-      once: true,
-    })
-    editorWindow.document.body.append(script)
+    shell.body.append(script)
+    pageUrl = URL.createObjectURL(
+      new Blob(['<!doctype html>', shell.documentElement.outerHTML], {
+        type: 'text/html;charset=utf-8',
+      }),
+    )
+    editorWindow.location.replace(pageUrl)
   }
 
   void mountEditorPage()
